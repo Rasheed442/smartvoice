@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type PointerEvent } from "re
 
 /* ────────────────────────────── Data ────────────────────────────── */
 
-const TOTAL_SUBS = 842.6;
+/* ────────────────────────────── Types ────────────────────────────── */
 
 type Stat = {
   label: string;
@@ -26,31 +26,24 @@ type Stat = {
   progress?: number;
 };
 
+/** TODO: Replace with real API values */
 const STATS: Stat[] = [
   {
     label: "Total tenants",
     value: 0,
     decimals: 0,
-    delta: "0",
-    context: "this month",
-    tone: "good",
-    trend: "up",
     icon: "tenants",
     accent: "#6366F1",
-    glow: "rgba(139,92,246,0.22)"
+    glow: "rgba(99,102,241,0.18)"
   },
   {
     label: "Active subscribers",
     value: 0,
     decimals: 1,
     suffix: "K",
-    delta: "0%",
-    context: "vs last month",
-    tone: "good",
-    trend: "up",
     icon: "subscribers",
     accent: "#6366F1",
-    glow: "rgba(99,102,241,0.22)"
+    glow: "rgba(99,102,241,0.18)"
   },
   {
     label: "Provisioning success",
@@ -59,30 +52,19 @@ const STATS: Stat[] = [
     suffix: "%",
     suffixMuted: true,
     icon: "check",
-    accent: "#10B981",
-    glow: "rgba(16,185,129,0.20)",
-    progress: 98.2
+    accent: "#2DD4BF",
+    glow: "rgba(45,212,191,0.15)",
+    progress: 0
   },
   {
     label: "Failed transactions",
     value: 0,
     decimals: 0,
-    delta: "0",
-    context: "vs yesterday",
-    tone: "bad",
-    trend: "up",
     icon: "alert",
     accent: "#E11D48",
-    glow: "rgba(244,63,94,0.20)"
+    glow: "rgba(244,63,94,0.15)"
   }
 ];
-
-/**
- * Net new subscribers per bucket (K).
- * `n` = number of chart points, `step` = days between points, `tick` = label every N points.
- * Dates are mock data — replace with your API response.
- */
-const END_DATE = new Date(2026, 10, 30);
 
 const RANGES = [
   { key: "7", label: "7D" },
@@ -90,42 +72,22 @@ const RANGES = [
   { key: "90", label: "90D" }
 ];
 
+/**
+ * TODO: Replace SERIES with real API data keyed by range.
+ * Shape: { added: number[]; bucketLabels: string[]; unit: string; n: number; step: number; tick: number }
+ * `added` = net-new subscribers per bucket (K), `n` = total chart points.
+ */
 const SERIES: Record<
   string,
   { added: number[]; bucketLabels: string[]; unit: string; n: number; step: number; tick: number }
 > = {
-  "7": {
-    added: [3.1, 2.8, 3.7, 3.2, 2.5, 2.4, 1.7],
-    bucketLabels: ["Nov 24", "Nov 25", "Nov 26", "Nov 27", "Nov 28", "Nov 29", "Nov 30"],
-    unit: "1D",
-    n: 7,
-    step: 1,
-    tick: 1
-  },
-  "30": {
-    added: [17.9, 19.6, 18.4, 16.2, 13.1, 7.8],
-    bucketLabels: ["Nov 4", "Nov 8", "Nov 12", "Nov 16", "Nov 20", "Nov 23"],
-    unit: "4D",
-    n: 30,
-    step: 1,
-    tick: 5
-  },
-  "90": {
-    added: [22.4, 23.9, 21.7, 24.6, 25.8, 22.5, 11.3],
-    bucketLabels: ["Sep 7", "Sep 21", "Oct 5", "Oct 19", "Nov 2", "Nov 16", "Nov 30"],
-    unit: "2W",
-    n: 45,
-    step: 2,
-    tick: 8
-  }
+  "7":  { added: [], bucketLabels: [], unit: "1D", n: 7,  step: 1, tick: 1 },
+  "30": { added: [], bucketLabels: [], unit: "4D", n: 30, step: 1, tick: 5 },
+  "90": { added: [], bucketLabels: [], unit: "2W", n: 45, step: 2, tick: 8 }
 };
 
-const STATUS = [
-  { label: "Active", pct: 82, color: "#6366F1" },
-  { label: "Pending", pct: 10, color: "#818CF8" },
-  { label: "Suspended", pct: 5, color: "#F5A623" },
-  { label: "Expired", pct: 3, color: "#475569" }
-];
+/** TODO: Replace with real subscriber-status breakdown from API */
+const STATUS: { label: string; pct: number; color: string }[] = [];
 
 type Health = {
   group: string;
@@ -139,27 +101,13 @@ type Health = {
   history: string;
 };
 
-const hist = (warn: number[] = []) =>
-  Array.from({ length: 30 }, (_, i) => (warn.includes(i) ? "w" : "o")).join("");
-
-const HEALTH: Health[] = [
-  { group: "Charging", name: "MTN-NG Direct", icon: "subscriptions", value: "124", unit: "ms latency", last: "2m ago", state: "ok", history: hist([9]) },
-  { group: "CRBT / CMS", name: "Huawei CRBT v3", icon: "catalogue", value: "99.98", unit: "% uptime", last: "15s ago", state: "ok", history: hist() },
-  { group: "DS-SDP", name: "Ericsson SDP", icon: "operators", value: "100", unit: "% success", last: "5m ago", state: "ok", history: hist([21]) },
-  { group: "SMS gateway", name: "SMPP Node 1", icon: "connections", value: "Slow", unit: "response time", last: "10s ago", state: "warn", history: hist([14, 22, 25, 26, 27, 28, 29]) },
-  { group: "WhatsApp", name: "Meta Cloud API", icon: "subscribers", value: "42", unit: "active sessions", last: "1m ago", state: "ok", history: hist() },
-  { group: "Audio generation", name: "SmartVoice AI", icon: "wave", value: "0", unit: "in queue", last: "30m ago", state: "ok", history: hist([4]) }
-];
+/** TODO: Replace with real health data from monitoring API */
+const HEALTH: Health[] = [];
 
 type TenantStatus = "Active" | "Near quota" | "Onboarding";
 
-const TENANTS: { name: string; subs: number; quota: number; status: TenantStatus }[] = [
-  { name: "Tenant Alpha", subs: 214880, quota: 78, status: "Active" },
-  { name: "Tenant Beta", subs: 168214, quota: 61, status: "Active" },
-  { name: "Tenant Gamma", subs: 121509, quota: 94, status: "Near quota" },
-  { name: "Tenant Delta", subs: 87332, quota: 44, status: "Active" },
-  { name: "Tenant Omega", subs: 41076, quota: 22, status: "Onboarding" }
-];
+/** TODO: Replace with real top-tenants data from API */
+const TENANTS: { name: string; subs: number; quota: number; status: TenantStatus }[] = [];
 
 const TENANT_STATUS_STYLE: Record<TenantStatus, { dot: string; text: string }> = {
   Active: { dot: "bg-teal-400 shadow-[0_0_6px_rgba(45,212,191,0.9)]", text: "text-teal-600 dark:text-teal-400" },
@@ -167,12 +115,8 @@ const TENANT_STATUS_STYLE: Record<TenantStatus, { dot: string; text: string }> =
   Onboarding: { dot: "bg-slate-300 dark:bg-slate-600", text: "text-slate-400 dark:text-slate-500" }
 };
 
-const ACTIVITY = [
-  { who: "Tenant Alpha", what: "provisioned 12 SIP trunks", when: "2m ago", category: "Provisioning", dot: "bg-indigo-400" },
-  { who: "Tenant Beta", what: "updated call routing rules", when: "18m ago", category: "Routing", dot: "bg-indigo-300" },
-  { who: "System", what: "nightly backup completed", when: "1h ago", category: "System", dot: "bg-teal-400" },
-  { who: "Tenant Gamma", what: "enabled failover gateway", when: "3h ago", category: "Failover", dot: "bg-slate-400" }
-];
+/** TODO: Replace with real live-activity feed from API/websocket */
+const ACTIVITY: { who: string; what: string; when: string; category: string; dot: string }[] = [];
 
 /* ────────────────────────────── Helpers ────────────────────────────── */
 
@@ -208,10 +152,12 @@ function smoothPath(xs: number[], ys: number[]) {
   return d;
 }
 
-/** Turn per-bucket net-new values into a smooth cumulative series of n points. */
-function buildPoints(added: number[], n: number) {
+/** Turn per-bucket net-new values into a smooth cumulative series of n points.
+ *  Returns an empty array when there is no data yet. */
+function buildPoints(added: number[], n: number, totalSubs: number) {
+  if (added.length === 0 || n <= 1) return [];
   const sum = added.reduce((a, b) => a + b, 0);
-  const start = TOTAL_SUBS - sum;
+  const start = totalSubs - sum;
   const B = added.length;
   const avg = sum / B;
   const out: number[] = [];
@@ -225,7 +171,7 @@ function buildPoints(added: number[], n: number) {
     out.push(start + before + added[b] * frac + wobble);
   }
   out[0] = start;
-  out[n - 1] = TOTAL_SUBS;
+  out[n - 1] = totalSubs;
   return out;
 }
 
@@ -250,6 +196,39 @@ function Arrow({ up = true }: { up?: boolean }) {
     <svg viewBox="0 0 12 12" className={`h-2.5 w-2.5 ${up ? "" : "rotate-180"}`} fill="currentColor" aria-hidden="true">
       <path d="M6 2.5 10.5 9.5h-9z" />
     </svg>
+  );
+}
+
+function EmptyState({
+  icon,
+  title,
+  description,
+  accent = "#6366F1",
+  className = ""
+}: {
+  icon: IconName;
+  title: string;
+  description: string;
+  accent?: string;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-col items-center justify-center py-12 px-4 text-center ${className}`}>
+      <div className="relative mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50/80 ring-1 ring-inset ring-indigo-500/15 dark:bg-indigo-500/10 dark:ring-indigo-400/20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-xl blur-lg opacity-40 dark:opacity-30"
+          style={{ background: accent }}
+        />
+        <span style={{ color: accent }}>
+          <Icon name={icon} className="relative h-5 w-5" strokeWidth={1.7} />
+        </span>
+      </div>
+      <h4 className="text-[13px] font-medium text-slate-800 dark:text-slate-200">{title}</h4>
+      <p className="mt-1 max-w-xs text-[11px] font-light leading-relaxed text-slate-400 dark:text-slate-500">
+        {description}
+      </p>
+    </div>
   );
 }
 
@@ -324,11 +303,16 @@ function GrowthChart({ range }: { range: string }) {
   const cfg = SERIES[range];
   const [hover, setHover] = useState<number | null>(null);
 
+  const hasData = cfg.added.length > 0;
+
   const geo = useMemo(() => {
-    const pts = buildPoints(cfg.added, cfg.n);
+    if (!hasData) return null;
+    // totalSubs is the last value of the active-subscribers stat
+    const totalSubs = STATS[1].value;
+    const pts = buildPoints(cfg.added, cfg.n, totalSubs);
     const min = Math.min(...pts);
     const max = Math.max(...pts);
-    const step = niceStep(max - min);
+    const step = niceStep(max - min || 1);
     const pad = (max - min) * 0.04;
     const lo = min - pad;
     const hi = Math.ceil(max / step) * step;
@@ -343,23 +327,38 @@ function GrowthChart({ range }: { range: string }) {
     const base = H - PB;
     const area = `${line} L${xs[xs.length - 1]},${base} L${xs[0]},${base} Z`;
 
-    const labels = pts.map((_, i) => {
-      const d = new Date(END_DATE);
-      d.setDate(d.getDate() - (cfg.n - 1 - i) * cfg.step);
-      return fmtDate(d);
-    });
+    // Build date labels from today backwards, or use API-supplied bucket labels
+    const labels = cfg.bucketLabels.length > 0
+      ? pts.map((_, i) => cfg.bucketLabels[Math.min(i, cfg.bucketLabels.length - 1)])
+      : pts.map((_, i) => {
+          const d = new Date();
+          d.setDate(d.getDate() - (cfg.n - 1 - i) * cfg.step);
+          return fmtDate(d);
+        });
 
     return { pts, ticks, x, y, xs, ys, line, area, base, labels };
-  }, [cfg]);
-
-  const { pts, ticks, x, y, xs, ys, line, area, base, labels } = geo;
+  }, [cfg, hasData]);
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!geo) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
     const idx = Math.round(((px - PL) / (W - PL - PR)) * (cfg.n - 1));
     setHover(Math.min(cfg.n - 1, Math.max(0, idx)));
   };
+
+  if (!geo) {
+    return (
+      <div
+        className="flex items-center justify-center rounded-xl bg-slate-50 dark:bg-white/[0.03]"
+        style={{ aspectRatio: `${W} / ${H}` }}
+      >
+        <p className={`text-[12px] text-slate-400 dark:text-slate-500 ${mono}`}>No data available for this range</p>
+      </div>
+    );
+  }
+
+  const { pts, ticks, x, y, xs, ys, line, area, base, labels } = geo;
 
   return (
     <div
@@ -532,7 +531,7 @@ function StatusDonut() {
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-[26px] font-light leading-none tabular-nums text-slate-900 dark:text-white">
-            {focus ? `${focus.pct}%` : `${TOTAL_SUBS}K`}
+            {focus ? `${focus.pct}%` : `${STATS[1].value.toFixed(1)}K`}
           </span>
           <span className={`mt-2 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 ${mono}`}>
             {focus ? focus.label : "Subscribers"}
@@ -541,23 +540,29 @@ function StatusDonut() {
       </div>
 
       <ul className="mt-6 w-full space-y-1">
-        {STATUS.map((s, i) => (
-          <li
-            key={s.label}
-            onPointerEnter={() => setActive(i)}
-            onPointerLeave={() => setActive(null)}
-            className={
-              "flex items-center justify-between rounded-lg px-2 py-1.5 text-[11px] transition-colors duration-200 " +
-              (active === i ? "bg-slate-50 dark:bg-white/[0.04]" : "")
-            }
-          >
-            <span className="flex items-center gap-2 text-slate-600 text-[12px] font-light dark:text-slate-400">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />
-              {s.label}
-            </span>
-            <span className={`tabular-nums text-slate-800 text-[14px] dark:text-slate-200 ${mono}`}>{s.pct}%</span>
+        {STATUS.length > 0 ? (
+          STATUS.map((s, i) => (
+            <li
+              key={s.label}
+              onPointerEnter={() => setActive(i)}
+              onPointerLeave={() => setActive(null)}
+              className={
+                "flex items-center justify-between rounded-lg px-2 py-1.5 text-[11px] transition-colors duration-200 " +
+                (active === i ? "bg-slate-50 dark:bg-white/[0.04]" : "")
+              }
+            >
+              <span className="flex items-center gap-2 text-slate-600 text-[12px] font-light dark:text-slate-400">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />
+                {s.label}
+              </span>
+              <span className={`tabular-nums text-slate-800 text-[14px] dark:text-slate-200 ${mono}`}>{s.pct}%</span>
+            </li>
+          ))
+        ) : (
+          <li className={`py-2 text-center text-[11px] text-slate-400 dark:text-slate-500 ${mono}`}>
+            No status breakdown available
           </li>
-        ))}
+        )}
       </ul>
     </div>
   );
@@ -644,10 +649,11 @@ export default function DashboardPage() {
   const [updated, setUpdated] = useState("Updated just now");
 
   const cfg = SERIES[range];
-  const netNew = cfg.added.reduce((a, b) => a + b, 0);
-  const growth = (netNew / (TOTAL_SUBS - netNew)) * 100;
-  const avgAdded = netNew / cfg.added.length;
-  const peakIdx = cfg.added.indexOf(Math.max(...cfg.added));
+  const hasData = cfg.added.length > 0;
+  const netNew = hasData ? cfg.added.reduce((a, b) => a + b, 0) : 0;
+  const growth = 0; // TODO: derive from API (period-over-period growth %)
+  const avgAdded = hasData ? netNew / cfg.added.length : 0;
+  const peakIdx = hasData ? cfg.added.indexOf(Math.max(...cfg.added)) : 0;
   const okCount = HEALTH.filter((h) => h.state === "ok").length;
 
   const refresh = useCallback(() => {
@@ -738,7 +744,7 @@ export default function DashboardPage() {
                 <h3 className="text-[14px] font-light text-slate-600 dark:text-slate-500">Subscriber growth</h3>
                 <div className="mt-1.5 flex items-center gap-2.5">
                   <span className="text-[30px] font-light leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">
-                    {TOTAL_SUBS.toFixed(1)}K
+                    {STATS[1].value.toFixed(1)}K
                   </span>
                   <span className={`inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 ${mono}`}>
                     <Arrow />
@@ -754,16 +760,22 @@ export default function DashboardPage() {
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-4 border-t border-slate-100 pt-4 dark:border-white/[0.06]">
-              {[
-                { k: "Net new", v: `+${netNew.toFixed(1)}K` },
-                { k: `Average / ${cfg.unit}`, v: `${avgAdded.toFixed(1)}K` },
-                { k: `Best · ${cfg.bucketLabels[peakIdx]}`, v: `+${cfg.added[peakIdx].toFixed(1)}K` }
-              ].map((m) => (
-                <div key={m.k}>
-                  <p className={`text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 ${mono}`}>{m.k}</p>
-                  <p className={`mt-1.5 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 ${mono}`}>{m.v}</p>
-                </div>
-              ))}
+              {hasData ? (
+                [
+                  { k: "Net new", v: `+${netNew.toFixed(1)}K` },
+                  { k: `Average / ${cfg.unit}`, v: `${avgAdded.toFixed(1)}K` },
+                  { k: `Best · ${cfg.bucketLabels[peakIdx] ?? "—"}`, v: `+${cfg.added[peakIdx].toFixed(1)}K` }
+                ].map((m) => (
+                  <div key={m.k}>
+                    <p className={`text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 ${mono}`}>{m.k}</p>
+                    <p className={`mt-1.5 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 ${mono}`}>{m.v}</p>
+                  </div>
+                ))
+              ) : (
+                <p className={`col-span-3 text-[11px] text-slate-400 dark:text-slate-500 ${mono}`}>
+                  No period data yet — connect your API to populate this section.
+                </p>
+              )}
             </div>
           </div>
 
@@ -789,23 +801,37 @@ export default function DashboardPage() {
                 Connected services and gateways
               </p>
             </div>
-            <span
-              className={
-                `rounded-md border px-2.5 py-1 text-[9px] uppercase tracking-[0.12em] ${mono} ` +
-                (okCount === HEALTH.length
-                  ? "border-teal-200 text-teal-600 dark:border-teal-400/20 dark:text-teal-400"
-                  : "border-teal-200 text-teal-600 dark:border-teal-400/20 dark:text-teal-400")
-              }
-            >
-              {okCount} / {HEALTH.length} operational
-            </span>
+            {HEALTH.length > 0 ? (
+              <span
+                className={`rounded-md border border-teal-200 px-2.5 py-1 text-[9px] uppercase tracking-[0.12em] text-teal-600 dark:border-teal-400/20 dark:text-teal-400 ${mono}`}
+              >
+                {okCount} / {HEALTH.length} operational
+              </span>
+            ) : (
+              <span
+                className={`rounded-md border border-slate-200 px-2.5 py-1 text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:border-white/[0.08] dark:text-slate-500 ${mono}`}
+              >
+                No gateways connected
+              </span>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-2 lg:grid-cols-3 dark:border-white/[0.06] dark:bg-white/[0.06]">
-            {HEALTH.map((h, i) => (
-              <HealthCell key={h.name} h={h} index={i} />
-            ))}
-          </div>
+          {HEALTH.length > 0 ? (
+            <div className="grid grid-cols-1 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-2 lg:grid-cols-3 dark:border-white/[0.06] dark:bg-white/[0.06]">
+              {HEALTH.map((h, i) => (
+                <HealthCell key={h.name} h={h} index={i} />
+              ))}
+            </div>
+          ) : (
+            <div className="border-t border-slate-100 dark:border-white/[0.06]">
+              <EmptyState
+                icon="wave"
+                accent="#2DD4BF"
+                title="No operational telemetry"
+                description="Connected services, SMS gateways, and routing nodes will report real-time uptime and latency status here."
+              />
+            </div>
+          )}
         </section>
 
         {/* Top tenants + live activity */}
@@ -821,49 +847,60 @@ export default function DashboardPage() {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px] text-left">
-                <thead>
-                  <tr className={`border-b border-slate-100 bg-slate-50/80 text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-slate-500 ${mono}`}>
-                    <th className="px-6 py-2.5 font-normal">Tenant</th>
-                    <th className="px-3 py-2.5 font-normal">Subscribers</th>
-                    <th className="px-3 py-2.5 font-normal">Quota</th>
-                    <th className="px-6 py-2.5 font-normal">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {TENANTS.map((t) => {
-                    const st = TENANT_STATUS_STYLE[t.status];
-                    const near = t.status === "Near quota";
-                    return (
-                      <tr key={t.name} className="transition-colors duration-200 hover:bg-slate-50/70 dark:hover:bg-slate-800/20">
-                        <td className="px-6 py-3.5 text-[12px] text-slate-800 dark:text-slate-100">{t.name}</td>
-                        <td className={`px-3 py-3.5 text-[12px] tabular-nums text-slate-600 dark:text-slate-300 ${mono}`}>
-                          {t.subs.toLocaleString("en-US")}
-                        </td>
-                        <td className="px-3 py-3.5">
-                          <div className="h-[3px] w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                            <div
-                              className="sv-fill h-full rounded-full"
-                              style={{
-                                width: `${t.quota}%`,
-                                background: near ? "#F5A623" : "linear-gradient(90deg,#8B5CF6,#818CF8)"
-                              }}
-                            />
-                          </div>
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <span className={`inline-flex items-center gap-1.5 text-[10px] ${st.text} ${mono}`}>
-                            <span className={`h-1 w-1 rounded-full ${st.dot}`} />
-                            {t.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {TENANTS.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[480px] text-left">
+                  <thead>
+                    <tr className={`border-b border-slate-100 bg-slate-50/80 text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-slate-500 ${mono}`}>
+                      <th className="px-6 py-2.5 font-normal">Tenant</th>
+                      <th className="px-3 py-2.5 font-normal">Subscribers</th>
+                      <th className="px-3 py-2.5 font-normal">Quota</th>
+                      <th className="px-6 py-2.5 font-normal">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                    {TENANTS.map((t) => {
+                      const st = TENANT_STATUS_STYLE[t.status];
+                      const near = t.status === "Near quota";
+                      return (
+                        <tr key={t.name} className="transition-colors duration-200 hover:bg-slate-50/70 dark:hover:bg-slate-800/20">
+                          <td className="px-6 py-3.5 text-[12px] text-slate-800 dark:text-slate-100">{t.name}</td>
+                          <td className={`px-3 py-3.5 text-[12px] tabular-nums text-slate-600 dark:text-slate-300 ${mono}`}>
+                            {t.subs.toLocaleString("en-US")}
+                          </td>
+                          <td className="px-3 py-3.5">
+                            <div className="h-[3px] w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              <div
+                                className="sv-fill h-full rounded-full"
+                                style={{
+                                  width: `${t.quota}%`,
+                                  background: near ? "#F5A623" : "linear-gradient(90deg,#6366F1,#818CF8)"
+                                }}
+                              />
+                            </div>
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <span className={`inline-flex items-center gap-1.5 text-[10px] ${st.text} ${mono}`}>
+                              <span className={`h-1 w-1 rounded-full ${st.dot}`} />
+                              {t.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="border-t border-slate-100 dark:border-white/[0.06]">
+                <EmptyState
+                  icon="tenants"
+                  accent="#6366F1"
+                  title="No tenant records available"
+                  description="Tenant subscriber counts, quota allocations, and onboarding statuses will populate here once tenants are created."
+                />
+              </div>
+            )}
           </div>
 
           <div className={`sv-rise ${card} p-6`} style={{ animationDelay: "620ms" }}>
@@ -871,33 +908,45 @@ export default function DashboardPage() {
               <h3 className="text-[14px] text-slate-900 dark:text-white">Live activity</h3>
               <button
                 type="button"
-                className="text-[11px] text-violet-500 transition-colors hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 dark:hover:text-violet-300"
+                className="text-[11px] text-indigo-500 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 dark:text-indigo-400 dark:hover:text-indigo-300"
               >
                 View all →
               </button>
             </div>
 
-            <ol className="relative mt-6 space-y-5">
-              <span
-                aria-hidden="true"
-                className="absolute bottom-2 left-[4px] top-2 w-px bg-slate-200 dark:bg-slate-800"
-              />
-              {ACTIVITY.map((a) => (
-                <li key={a.what} className="relative flex gap-4">
-                  <span
-                    className={`relative z-10 mt-1 h-[9px] w-[9px] shrink-0 rounded-full ring-4 ring-white dark:ring-[#0A0F1E] ${a.dot}`}
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                      <span className="text-slate-900 dark:text-white">{a.who}</span> {a.what}
-                    </p>
-                    <p className={`mt-1 text-[10px] text-slate-400 dark:text-slate-500 ${mono}`}>
-                      {a.when} · {a.category}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            {ACTIVITY.length > 0 ? (
+              <ol className="relative mt-6 space-y-5">
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-2 left-[4px] top-2 w-px bg-slate-200 dark:bg-slate-800"
+                />
+                {ACTIVITY.map((a) => (
+                  <li key={a.what} className="relative flex gap-4">
+                    <span
+                      className={`relative z-10 mt-1 h-[9px] w-[9px] shrink-0 rounded-full ring-4 ring-white dark:ring-[#060A17] ${a.dot}`}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                        <span className="text-slate-900 dark:text-white">{a.who}</span> {a.what}
+                      </p>
+                      <p className={`mt-1 text-[10px] text-slate-400 dark:text-slate-500 ${mono}`}>
+                        {a.when} · {a.category}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="mt-4">
+                <EmptyState
+                  icon="audit"
+                  accent="#6366F1"
+                  title="No recent activity"
+                  description="Real-time provisioning events, gateway alerts, and subscriber transactions will stream here as they happen."
+                  className="py-10"
+                />
+              </div>
+            )}
           </div>
         </section>
       </div>

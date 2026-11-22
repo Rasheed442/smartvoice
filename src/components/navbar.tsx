@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
+import { useAuthSession } from "@/providers/auth-session-provider";
 
 /* Route → [section, title] used for the breadcrumb and heading */
 const ROUTES: Record<string, [string, string]> = {
@@ -86,6 +87,7 @@ const iconButton =
   "dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-800/70 dark:hover:text-white";
 
 export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
+  const { logout } = useAuthSession();
   const pathname = usePathname();
   const [section, title] =
     ROUTES[pathname] ??
@@ -97,6 +99,27 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
   const profile = usePopover();
   const [notices, setNotices] = useState(INITIAL_NOTICES);
   const [unread, setUnread] = useState(true);
+
+  const [user] = useState<{ email?: string; name?: string } | null>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("smartvoice_user");
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  });
+
+  const displayName = user?.name || user?.email?.split("@")[0] || "Jane Doe";
+  const displayEmail = user?.email || "admin@smartvoice.com";
+  const initials = displayName
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
 
   // "/" or Ctrl/Cmd + K focuses search
   useEffect(() => {
@@ -274,11 +297,11 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
           <Panel open={profile.open} width="w-60">
             <div className="flex items-center gap-3 px-4 py-3.5">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-purple-500 text-sm font-medium text-white">
-                JD
+                {initials}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-slate-900 dark:text-white">Jane Doe</p>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400">admin@smartvoice.com</p>
+                <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{displayName}</p>
+                <p className="truncate text-xs text-slate-500 dark:text-slate-400">{displayEmail}</p>
               </div>
             </div>
             <div className="h-px bg-slate-100 dark:bg-slate-800" />
@@ -303,6 +326,7 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
               <button
                 role="menuitem"
                 type="button"
+                onClick={() => logout()}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-600 dark:text-slate-300 dark:hover:bg-red-950/40 dark:hover:text-red-400"
               >
                 <Icon name="logout" className="h-4 w-4" />

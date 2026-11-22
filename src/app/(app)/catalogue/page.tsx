@@ -13,7 +13,7 @@ type Service = {
   description: string;
   category: Category;
   icon: IconKey;
-  /** Card header gradient */
+  /** Accent gradient: icon tile + top bar */
   from: string;
   to: string;
   capabilities: string[];
@@ -38,8 +38,8 @@ const SERVICES: Service[] = [
     description: "Professional audio promotions, greetings, and missed-call follow-up for businesses.",
     category: "Business",
     icon: "briefcase",
-    from: "#1E2433",
-    to: "#05070D",
+    from: "#2A3142",
+    to: "#0B0F1A",
     capabilities: ["Charging", "USSD Integration", "SMS Notifications"],
     status: "Active"
   },
@@ -49,8 +49,8 @@ const SERVICES: Service[] = [
     description: "Personalised birthday hype experience created by the celebrant for their network.",
     category: "Social",
     icon: "cake",
-    from: "#C026D3",
-    to: "#6D2BD6",
+    from: "#D946EF",
+    to: "#7C3AED",
     capabilities: ["WhatsApp API", "Audio Gen", "Subscription Mgr"],
     status: "Active"
   },
@@ -60,8 +60,8 @@ const SERVICES: Service[] = [
     description: "Visual voicemail with transcription and smart call-back reminders for subscribers.",
     category: "Business",
     icon: "voicemail",
-    from: "#5B4CE6",
-    to: "#1D56D8",
+    from: "#5B6CF0",
+    to: "#2563EB",
     capabilities: ["Charging", "Audio Gen", "SMS Notifications"],
     status: "Active"
   },
@@ -71,8 +71,8 @@ const SERVICES: Service[] = [
     description: "Rotating caller tunes drawn from trending artists, refreshed weekly per subscriber.",
     category: "Entertainment",
     icon: "headphones",
-    from: "#7C3AED",
-    to: "#4C1D95",
+    from: "#8B3FE0",
+    to: "#5B21B6",
     capabilities: ["Charging", "CRBT Provisioning"],
     status: "Active"
   },
@@ -82,8 +82,8 @@ const SERVICES: Service[] = [
     description: "Group voice rooms and WhatsApp bridges that connect friends across networks.",
     category: "Social",
     icon: "chat",
-    from: "#8B5CF6",
-    to: "#C026D3",
+    from: "#A855F7",
+    to: "#D946EF",
     capabilities: ["WhatsApp API", "Subscription Mgr", "Charging"],
     status: "Active"
   },
@@ -93,8 +93,8 @@ const SERVICES: Service[] = [
     description: "Send recorded greetings with a personal message for holidays and special occasions.",
     category: "Social",
     icon: "gift",
-    from: "#D946EF",
-    to: "#7C3AED",
+    from: "#E879F9",
+    to: "#8B5CF6",
     capabilities: ["Audio Gen", "SMS Notifications", "Charging"],
     status: "Active"
   },
@@ -105,7 +105,7 @@ const SERVICES: Service[] = [
     category: "Entertainment",
     icon: "mic",
     from: "#6366F1",
-    to: "#7C3AED",
+    to: "#8B5CF6",
     capabilities: ["Charging", "Audio Gen", "Subscription Mgr"],
     status: "Draft"
   },
@@ -115,25 +115,27 @@ const SERVICES: Service[] = [
     description: "Priority call routing and instant callbacks for small business owners.",
     category: "Business",
     icon: "bolt",
-    from: "#243B6B",
-    to: "#0B1220",
+    from: "#334A7A",
+    to: "#0F1A33",
     capabilities: ["Charging", "USSD Integration"],
     status: "Active"
   }
 ];
 
-const TABS: ("All services" | Category)[] = ["All services", "Entertainment", "Business", "Social"];
+const TABS = ["All services", "Entertainment", "Business", "Social"] as const;
+type Tab = (typeof TABS)[number];
+
 const PAGE_SIZE = 6;
 const mono = "font-mono";
 
 /* ────────────────────────────── Icons ────────────────────────────── */
 
 const ICONS: Record<IconKey, ReactNode> = {
-  music: <path d="M6 12.2V4.3l6-1.3v7.9M6 12.2a1.7 1.7 0 1 1-1.7-1.7c.6 0 1.2.3 1.7.8Zm6-1.3a1.7 1.7 0 1 1-1.7-1.7c.6 0 1.2.3 1.7.8Z" />,
+  music: <path d="M6 12V4.2l6-1.2v7.8M6 12a1.7 1.7 0 1 1-1.7-1.7c.6 0 1.2.3 1.7.8Zm6-1.2a1.7 1.7 0 1 1-1.7-1.7c.6 0 1.2.3 1.7.8Z" />,
   briefcase: (
     <>
       <rect x="2" y="5" width="12" height="8" rx="1.6" />
-      <path d="M6 5V3.8C6 3.4 6.4 3 6.8 3h2.4c.4 0 .8.4.8.8V5M2 8.5h12" />
+      <path d="M6 5V3.8c0-.4.4-.8.8-.8h2.4c.4 0 .8.4.8.8V5M2 8.5h12" />
     </>
   ),
   cake: (
@@ -159,7 +161,7 @@ const ICONS: Record<IconKey, ReactNode> = {
   chat: (
     <>
       <path d="M6.2 3C3.9 3 2 4.5 2 6.4c0 1 .5 1.9 1.4 2.5L3 10.6l1.9-1c.4.1.9.2 1.3.2 2.3 0 4.2-1.5 4.2-3.4S8.5 3 6.2 3Z" />
-      <path d="M10.5 7c2 .2 3.5 1.5 3.5 3.1 0 .9-.5 1.700-1.3 2.200l.3 1.600-1.700-.9c-.4.1-.8.200-1.200.200-1.300 0-2.400-.5-3-1.300" />
+      <path d="M10.5 7c2 .2 3.5 1.5 3.5 3.1 0 .9-.5 1.7-1.3 2.2l.3 1.6-1.7-.9c-.4.1-.8.2-1.2.2-1.3 0-2.4-.5-3-1.3" />
     </>
   ),
   mic: (
@@ -171,10 +173,10 @@ const ICONS: Record<IconKey, ReactNode> = {
   gift: (
     <>
       <rect x="2.5" y="6" width="11" height="3" rx="0.8" />
-      <path d="M3.5 9v4.2h9V9M8 6v7.2M8 6c-1.600 0-3-.5-3-1.800S6.400 2.700 8 6Zm0 0c1.600 0 3-.5 3-1.800S9.600 2.700 8 6Z" />
+      <path d="M3.5 9v4.2h9V9M8 6v7.2M8 6C6.4 6 5 5.5 5 4.3S6.4 2.7 8 6Zm0 0c1.6 0 3-.5 3-1.7S9.6 2.7 8 6Z" />
     </>
   ),
-  bolt: <path d="M9 2 3.800 9h3.700L7 14l5.200-7H8.500Z" />
+  bolt: <path d="M9 2 3.8 9h3.7L7 14l5.2-7H8.5Z" />
 };
 
 function ServiceIcon({ name }: { name: IconKey }) {
@@ -194,77 +196,144 @@ function ServiceIcon({ name }: { name: IconKey }) {
   );
 }
 
+function Tiny({ children, className = "h-3 w-3" }: { children: ReactNode; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const CheckIcon = () => (
+  <Tiny className="h-2.5 w-2.5">
+    <path d="m3.5 8.5 3 3 6-7" />
+  </Tiny>
+);
+const EyeIcon = () => (
+  <Tiny className="h-3.5 w-3.5">
+    <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
+    <circle cx="8" cy="8" r="1.9" />
+  </Tiny>
+);
+const ArrowIcon = () => (
+  <Tiny className="h-3 w-3">
+    <path d="M3 8h10M9 4l4 4-4 4" />
+  </Tiny>
+);
+const PlusIcon = () => (
+  <Tiny className="h-3.5 w-3.5">
+    <path d="M8 3v10M3 8h10" />
+  </Tiny>
+);
 const Chevron = ({ dir }: { dir: "left" | "right" }) => (
-  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={dir === "left" ? "M10 3.500 5.500 8l4.500 4.500" : "M6 3.500 10.500 8 6 12.500"} />
-  </svg>
+  <Tiny className="h-3.5 w-3.5">
+    <path d={dir === "left" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
+  </Tiny>
 );
 
 /* ────────────────────────────── Card ────────────────────────────── */
 
 function ServiceCard({ s, index }: { s: Service; index: number }) {
+  const active = s.status === "Active";
+  const gradient = `linear-gradient(135deg, ${s.from}, ${s.to})`;
+
   return (
     <article
-      className="sv-rise overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_34px_-18px_rgba(99,102,241,0.2)] transition-transform duration-300 hover:-translate-y-0.5 dark:border-white/[0.08] dark:bg-[#060A17]/90 dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-white/[0.03]"
+      className="sv-rise group relative overflow-hidden rounded-2xl border border-slate-200/60 bg-white shadow-[0_1px_2px_rgba(30,27,75,0.04),0_10px_28px_-18px_rgba(79,70,229,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgba(30,27,75,0.04),0_18px_36px_-18px_rgba(79,70,229,0.35)] dark:border-slate-800 dark:bg-[#0A0F1E] dark:shadow-none"
       style={{ animationDelay: `${index * 60}ms` }}
     >
-      {/* Gradient header */}
+      {/* Accent bar */}
       <div
-        className="relative flex h-[190px] flex-col justify-between p-[18px]"
-        style={{ background: `linear-gradient(135deg, ${s.from} 0%, ${s.to} 100%)` }}
-      >
-        <div className="flex items-start justify-between">
-          <span className="flex h-[38px] w-[38px] items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-inset ring-white/20 backdrop-blur-sm">
-            <ServiceIcon name={s.icon} />
-          </span>
-          <div className="flex flex-col items-end gap-2">
-            <span className={`rounded bg-white/20 px-2 py-1 text-[9px] tracking-wide text-white ${mono}`}>{s.code}</span>
-            <span className={`rounded-full border border-white/30 px-2 py-0.5 text-[8px] uppercase tracking-[0.1em] text-white/80 ${mono}`}>
-              {s.category}
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-[3px]"
+        style={{ background: `linear-gradient(90deg, ${s.from}, ${s.to})` }}
+      />
+
+      <div className="px-5 pb-5 pt-6">
+        {/* Identity */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-[0_8px_16px_-8px_rgba(79,70,229,0.55)]"
+              style={{ background: gradient }}
+            >
+              <ServiceIcon name={s.icon} />
             </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-[15px] font-medium text-slate-900 dark:text-white">{s.name}</h3>
+              <p className={`mt-1 flex items-center gap-1.5 text-[9px] text-slate-400 dark:text-slate-500 ${mono}`}>
+                {s.code}
+                <span aria-hidden="true" className="h-[3px] w-[3px] rounded-full bg-slate-300 dark:bg-slate-600" />
+                <span className="font-sans text-[10px]">{s.category}</span>
+              </p>
+            </div>
           </div>
+
+          <span
+            className={
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] " +
+              (active
+                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300")
+            }
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-500" : "bg-amber-500"}`} />
+            {s.status}
+          </span>
         </div>
 
-        <div>
-          <h3 className="text-[20px] font-medium tracking-tight text-white">{s.name}</h3>
-          <p className="mt-1.5 max-w-[92%] text-[12px] font-light leading-[1.55] text-white/75">{s.description}</p>
-        </div>
-      </div>
+        {/* Description */}
+        <p className="mt-5 min-h-[40px] text-[12.5px] font-light leading-[1.6] text-slate-500 dark:text-slate-400">
+          {s.description}
+        </p>
 
-      {/* Body */}
-      <div className="px-[18px] pb-[18px] pt-4">
-        <p className={`text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 ${mono}`}>
+        {/* Capabilities */}
+        <p className={`mt-5 text-[9px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 ${mono}`}>
           Required capabilities
         </p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
           {s.capabilities.map((c) => (
             <span
               key={c}
-              className="rounded-md bg-indigo-50 px-2 py-1 text-[10px] text-indigo-700 ring-1 ring-inset ring-indigo-200/60 dark:bg-indigo-400/10 dark:text-indigo-300 dark:ring-indigo-300/20"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-[10.5px] text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300"
             >
+              <span className="text-violet-500">
+                <CheckIcon />
+              </span>
               {c}
             </span>
           ))}
         </div>
+      </div>
 
-        <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-white/[0.06]">
-          <span
-            className={
-              "flex items-center gap-1.5 text-[11px] " +
-              (s.status === "Active" ? "text-teal-600 dark:text-teal-400" : "text-amber-600 dark:text-amber-400")
-            }
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${s.status === "Active" ? "bg-teal-400 shadow-[0_0_6px_rgba(45,212,191,0.9)]" : "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]"}`} />
-            {s.status}
+      {/* Footer */}
+      <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 dark:border-slate-800">
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-2 rounded-lg px-1 text-[11.5px] text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 dark:text-slate-400 dark:hover:text-white"
+        >
+          <EyeIcon />
+          Details
+        </button>
+        <button
+          type="button"
+          aria-label={`Configure ${s.name}`}
+          className="inline-flex h-9 items-center gap-2 rounded-lg bg-violet-50 px-3.5 text-[11.5px] font-medium text-violet-700 transition-colors hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300 dark:hover:bg-violet-500/20"
+        >
+          Configure service
+          <span className="transition-transform duration-200 group-hover:translate-x-0.5">
+            <ArrowIcon />
           </span>
-          <button
-            type="button"
-            aria-label={`Configure ${s.name}`}
-            className="h-8 rounded-lg bg-[#060A17] px-3.5 text-[11px] text-white transition-colors hover:bg-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 dark:bg-white/[0.08] dark:hover:bg-indigo-500/30 dark:ring-1 dark:ring-inset dark:ring-white/[0.1]"
-          >
-            Configure service
-          </button>
-        </div>
+        </button>
       </div>
     </article>
   );
@@ -273,8 +342,18 @@ function ServiceCard({ s, index }: { s: Service; index: number }) {
 /* ────────────────────────────── Page ────────────────────────────── */
 
 export default function ProductCataloguePage() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("All services");
+  const [tab, setTab] = useState<Tab>("All services");
   const [page, setPage] = useState(1);
+
+  const counts = useMemo(() => {
+    const c: Record<Tab, number> = { "All services": SERVICES.length, Entertainment: 0, Business: 0, Social: 0 };
+    SERVICES.forEach((s) => {
+      c[s.category] += 1;
+    });
+    return c;
+  }, []);
+
+  const activeCount = SERVICES.filter((s) => s.status === "Active").length;
 
   const filtered = useMemo(
     () => (tab === "All services" ? SERVICES : SERVICES.filter((s) => s.category === tab)),
@@ -286,13 +365,7 @@ export default function ProductCataloguePage() {
   const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   return (
-    <div className="relative min-h-full">
-      {/* ── Atmosphere ── */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-20 -top-20 h-[520px] w-[520px] bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.08),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.18),transparent_65%)]" />
-        <div className="absolute right-0 top-32 h-[450px] w-[450px] bg-[radial-gradient(ellipse_at_center,rgba(45,212,191,0.04),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(45,212,191,0.08),transparent_65%)]" />
-      </div>
-
+    <div className="relative bg-[#F7F6FC] dark:bg-transparent">
       <style>{`
         @keyframes sv-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
         .sv-rise { opacity: 0; animation: sv-rise .55s cubic-bezier(.22,1,.36,1) forwards; }
@@ -303,52 +376,73 @@ export default function ProductCataloguePage() {
         {/* Header */}
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className={`text-[9px] uppercase tracking-[0.3em] text-indigo-400 ${mono}`}>Value-added services</p>
-            <h2 className="mt-2.5 text-[26px] font-light tracking-tight text-slate-900 dark:text-white">
-              Product <span className="font-medium text-indigo-600 dark:text-indigo-400">Catalogue</span>
+            <p className={`text-[9px] uppercase tracking-[0.3em] text-violet-500 ${mono}`}>Value-added services</p>
+            <h2 className="mt-2.5 text-[26px] font-semibold tracking-tight text-[#12111F] dark:text-white">
+              Product Catalogue
             </h2>
-            <p className="mt-2 text-[12px] font-light text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-[12.5px] font-light text-slate-500 dark:text-slate-400">
               Define and manage the Value-Added Services offered on the platform.
             </p>
           </div>
           <button
             type="button"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 px-4 text-[12px] font-medium text-white cursor-pointer shadow-[0_8px_20px_-8px_rgba(99,102,241,0.7)] ring-1 ring-white/20 transition-all hover:from-indigo-400 hover:to-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-gradient-to-b from-violet-500 to-violet-600 px-4 text-[12px] text-white shadow-[0_10px_22px_-8px_rgba(109,40,217,0.75)] transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 focus-visible:ring-offset-2"
           >
-            <span aria-hidden="true" className="text-[18px] leading-none">+</span>
+            <PlusIcon />
             Create new service
           </button>
         </header>
 
-        {/* Category tabs */}
-        <div
-          role="tablist"
-          aria-label="Service category"
-          className="inline-flex w-fit max-w-full overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-white/[0.04] dark:ring-1 dark:ring-inset dark:ring-white/[0.06]"
-        >
-          {TABS.map((t) => {
-            const on = tab === t;
-            return (
-              <button
-                key={t}
-                role="tab"
-                type="button"
-                aria-selected={on}
-                onClick={() => {
-                  setTab(t);
-                  setPage(1);
-                }}
-                className={
-                  "h-8 shrink-0 rounded cursor-pointer px-4 text-[12px] outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
-                  (on
-                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 dark:bg-indigo-500"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100")
-                }
-              >
-                {t}
-              </button>
-            );
-          })}
+        {/* Tabs + summary */}
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-slate-200/70 dark:border-slate-800">
+          <div role="tablist" aria-label="Service category" className="-mb-px flex overflow-x-auto">
+            {TABS.map((t) => {
+              const on = tab === t;
+              return (
+                <button
+                  key={t}
+                  role="tab"
+                  type="button"
+                  aria-selected={on}
+                  onClick={() => {
+                    setTab(t);
+                    setPage(1);
+                  }}
+                  className={
+                    "relative mr-6 flex shrink-0 items-center gap-2 py-3 text-[13px] outline-none transition-colors duration-200 focus-visible:text-violet-700 " +
+                    (on
+                      ? "font-medium text-slate-900 dark:text-white"
+                      : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white")
+                  }
+                >
+                  {t}
+                  <span
+                    aria-hidden="true"
+                    className={
+                      "absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-violet-500 transition-opacity duration-200 " +
+                      (on ? "opacity-100" : "opacity-0")
+                    }
+                  />
+                  <span
+                    className={
+                      `rounded-full px-1.5 py-px text-[9px] tabular-nums ${mono} ` +
+                      (on
+                        ? "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
+                        : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500")
+                    }
+                  >
+                    {counts[t]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="flex items-center gap-2 pb-3 text-[11px] text-slate-400 dark:text-slate-500">
+            {SERVICES.length} services
+            <span aria-hidden="true" className="h-[3px] w-[3px] rounded-full bg-slate-300 dark:bg-slate-600" />
+            {activeCount} active
+          </p>
         </div>
 
         {/* Grid */}
@@ -363,40 +457,37 @@ export default function ProductCataloguePage() {
             ))}
           </section>
         ) : (
-          <p className="rounded-2xl bg-white py-16 text-center text-[13px] text-slate-400 dark:bg-white/[0.03]">
+          <p className="rounded-2xl bg-white py-16 text-center text-[13px] text-slate-400 dark:bg-slate-900">
             No services in this category yet. Create one to get started.
           </p>
         )}
 
         {/* Pagination */}
-        {pages > 1 && (
-          <nav
-            aria-label="Pagination"
-            className="mx-auto mt-1 flex items-center gap-1 rounded-xl bg-slate-100 p-1.5 dark:bg-white/[0.04] dark:ring-1 dark:ring-inset dark:ring-white/[0.06]"
-          >
+        <div className="flex items-center justify-between pt-1">
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+            Page {current} of {pages}
+          </p>
+          <nav aria-label="Pagination" className="flex overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
               aria-label="Previous page"
               disabled={current === 1}
               onClick={() => setPage(current - 1)}
-              className="flex h-8 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors enabled:hover:bg-white enabled:hover:text-slate-800 disabled:opacity-50 dark:enabled:hover:bg-white/[0.06] dark:enabled:hover:text-slate-200"
+              className="flex h-8 w-9 items-center justify-center border-r border-slate-200 text-slate-400 transition-colors enabled:text-slate-700 enabled:hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:enabled:text-slate-200 dark:enabled:hover:bg-slate-800"
             >
               <Chevron dir="left" />
             </button>
-            <span className={`px-3 text-[10px] tabular-nums text-slate-600 dark:text-slate-300 ${mono}`} aria-live="polite">
-              {current} / {pages}
-            </span>
             <button
               type="button"
               aria-label="Next page"
               disabled={current === pages}
               onClick={() => setPage(current + 1)}
-              className="flex h-8 w-9 items-center justify-center rounded-lg text-slate-800 transition-colors enabled:hover:bg-white disabled:text-slate-300 dark:text-slate-200 dark:enabled:hover:bg-white/[0.06]"
+              className="flex h-8 w-9 items-center justify-center text-slate-400 transition-colors enabled:text-slate-900 enabled:hover:bg-slate-50 disabled:opacity-60 dark:enabled:text-slate-100 dark:enabled:hover:bg-slate-800"
             >
               <Chevron dir="right" />
             </button>
           </nav>
-        )}
+        </div>
       </div>
     </div>
   );

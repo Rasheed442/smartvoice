@@ -1,139 +1,95 @@
 "use client";
 
-import { Icon, IconName } from "@/components/Icon";
-import { useMemo, useState, type ReactNode } from "react";
+import { Icon, type IconName } from "@/components/Icon";
+import {
+  Check,
+  ChevronDown,
+  Download,
+  Eye,
+  Hash,
+  MessageSquare,
+  MoreHorizontal,
+  Phone,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  Wallet,
+  X
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useCreateOperator, useOperators, useConfigureOperatorCapability } from "@/hooks/use-operators";
+import { useTenants } from "@/hooks/use-tenants";
+import type { Operator } from "@/types/operator";
 
-/* ────────────────────────────── Data ────────────────────────────── */
-
-type OpStatus = "Active" | "Degraded" | "Onboarding";
-
-type Operator = {
-  name: string;
-  mcc: string;
-  mnc: string;
-  cc: string;
-  country: string;
-  networkId: string;
-  connections: number;
-  status: OpStatus;
-  capabilities: string[];
-};
-
-const OPERATORS: Operator[] = [
-  { name: "MTN Nigeria", mcc: "621", mnc: "30", cc: "NG", country: "Nigeria", networkId: "MTN-NG-01", connections: 32, status: "Active", capabilities: ["Charging", "CRBT", "SMS", "USSD", "WhatsApp", "Voice"] },
-  { name: "Airtel Nigeria", mcc: "621", mnc: "20", cc: "NG", country: "Nigeria", networkId: "AIRTEL-NG-01", connections: 28, status: "Active", capabilities: ["Charging", "USSD", "WhatsApp"] },
-  { name: "Glo Mobile", mcc: "621", mnc: "50", cc: "NG", country: "Nigeria", networkId: "GLO-NG-01", connections: 9, status: "Degraded", capabilities: ["Charging", "SMS"] },
-  { name: "9mobile", mcc: "621", mnc: "60", cc: "NG", country: "Nigeria", networkId: "9MOB-NG-01", connections: 6, status: "Active", capabilities: ["Charging", "CRBT", "SMS"] },
-  { name: "MTN Ghana", mcc: "620", mnc: "01", cc: "GH", country: "Ghana", networkId: "MTN-GH-01", connections: 5, status: "Active", capabilities: ["Charging", "SMS", "USSD", "CRBT"] },
-  { name: "Vodafone Ghana", mcc: "620", mnc: "02", cc: "GH", country: "Ghana", networkId: "VODA-GH-01", connections: 3, status: "Onboarding", capabilities: ["SMS"] },
-  { name: "Safaricom", mcc: "639", mnc: "02", cc: "KE", country: "Kenya", networkId: "SAF-KE-01", connections: 1, status: "Active", capabilities: ["Charging", "USSD", "WhatsApp", "SMS", "CRBT"] },
-  { name: "Airtel Kenya", mcc: "639", mnc: "03", cc: "KE", country: "Kenya", networkId: "AIRTEL-KE-01", connections: 0, status: "Onboarding", capabilities: ["SMS", "USSD"] },
-  { name: "AirtelTigo Ghana", mcc: "620", mnc: "06", cc: "GH", country: "Ghana", networkId: "AT-GH-01", connections: 0, status: "Onboarding", capabilities: ["SMS"] },
-  { name: "Telkom Kenya", mcc: "639", mnc: "07", cc: "KE", country: "Kenya", networkId: "TELKOM-KE-01", connections: 0, status: "Onboarding", capabilities: ["SMS", "USSD"] },
-  { name: "Vodacom Tanzania", mcc: "640", mnc: "04", cc: "TZ", country: "Tanzania", networkId: "VODA-TZ-01", connections: 0, status: "Onboarding", capabilities: ["Charging"] },
-  { name: "Tigo Tanzania", mcc: "640", mnc: "02", cc: "TZ", country: "Tanzania", networkId: "TIGO-TZ-01", connections: 0, status: "Onboarding", capabilities: ["SMS"] }
-];
-
-const FILTERS = ["All", "Active", "Degraded", "Onboarding"] as const;
-type Filter = (typeof FILTERS)[number];
+/* ────────────────────────────── Styles & Config ────────────────────────────── */
 
 const PAGE_SIZE = 8;
-const MAX_CHIPS = 3;
+const FILTERS = ["All", "Active", "Inactive"] as const;
+type Filter = (typeof FILTERS)[number];
 
-const STATUS_STYLE: Record<OpStatus, { pill: string; dot: string }> = {
-  Active: {
-    pill: "bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-600/20 dark:bg-teal-400/10 dark:text-teal-300 dark:ring-teal-300/20",
-    dot: "bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.85)]"
-  },
-  Degraded: {
-    pill: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-300/20",
-    dot: "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.85)]"
-  },
-  Onboarding: {
-    pill: "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/[0.04] dark:text-slate-400 dark:ring-white/[0.06]",
-    dot: "bg-slate-400"
-  }
-};
-
-const mono = "font-mono";
+const TILES = [
+  "bg-indigo-50 text-indigo-600 ring-indigo-600/10 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/20",
+  "bg-teal-50 text-teal-600 ring-teal-600/10 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-400/20",
+  "bg-sky-50 text-sky-600 ring-sky-600/10 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20"
+];
 
 const card =
   "rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-18px_rgba(99,102,241,0.12)] " +
   "dark:border-white/[0.08] dark:bg-[#060A17]/90 dark:backdrop-blur-sm dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-white/[0.03]";
 
-/* ────────────────────────────── Small icons ────────────────────────────── */
+const control =
+  "h-10 rounded-md border border-slate-200 bg-slate-50/80 text-sm text-slate-700 outline-none transition-all duration-200 " +
+  "hover:border-slate-300 focus:border-indigo-400 focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.12)] " +
+  "dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-200 dark:hover:border-white/15 dark:focus:border-indigo-500 dark:focus:bg-white/[0.05]";
 
-function Svg({ children, className = "h-4 w-4" }: { children: ReactNode; className?: string }) {
+const mono = "font-mono";
+
+const fmtDate = (dStr: string) => {
+  try {
+    const d = new Date(dStr);
+    if (isNaN(d.getTime())) return dStr;
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  } catch {
+    return dStr;
+  }
+};
+
+/* ────────────────────────────── Small Pieces ────────────────────────────── */
+
+function StatusPill({ status }: { status: string }) {
+  const active = status?.toUpperCase() === "ACTIVE";
   return (
-    <svg
-      viewBox="0 0 16 16"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
+    <span
+      className={
+        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-light ring-1 ring-inset " +
+        (active
+          ? "bg-teal-50 text-teal-700 ring-teal-600/15 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-400/20"
+          : "bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20")
+      }
     >
-      {children}
-    </svg>
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${active
+          ? "bg-teal-400 shadow-[0_0_6px_rgba(45,212,191,0.9)]"
+          : "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
+          }`}
+      />
+      {status}
+    </span>
   );
 }
-
-const PlusIcon = () => (
-  <Svg>
-    <path d="M8 3v10M3 8h10" />
-  </Svg>
-);
-const FilterIcon = () => (
-  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
-    <path d="M2 3h12l-4.6 5.4V13l-2.8-1.4V8.4z" />
-  </svg>
-);
-const DownloadIcon = () => (
-  <Svg className="h-3.5 w-3.5">
-    <path d="M8 2.5v8M4.8 7.6 8 10.8l3.2-3.2M3 13h10" />
-  </Svg>
-);
-const EyeIcon = () => (
-  <Svg>
-    <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
-    <circle cx="8" cy="8" r="1.9" />
-  </Svg>
-);
-const DotsIcon = () => (
-  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="currentColor" aria-hidden="true">
-    <circle cx="3.5" cy="8" r="1.1" />
-    <circle cx="8" cy="8" r="1.1" />
-    <circle cx="12.5" cy="8" r="1.1" />
-  </svg>
-);
-const GlobeIcon = () => (
-  <Svg className="h-[18px] w-[18px]">
-    <circle cx="8" cy="8" r="6" />
-    <path d="M2 8h12M8 2c2 1.8 2.9 3.8 2.9 6S10 12.2 8 14c-2-1.8-2.9-3.8-2.9-6S6 3.8 8 2z" />
-  </Svg>
-);
-const ChevronIcon = ({ dir }: { dir: "left" | "right" }) => (
-  <Svg className="h-3.5 w-3.5">
-    <path d={dir === "left" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
-  </Svg>
-);
-
-/* ────────────────────────────── Pieces ────────────────────────────── */
 
 function StatCard({
   label,
   value,
   tone = "indigo",
-  delta,
   icon,
   index
 }: {
   label: string;
   value: number;
   tone?: "indigo" | "teal";
-  delta?: string;
   icon: ReactNode;
   index: number;
 }) {
@@ -151,95 +107,904 @@ function StatCard({
       </span>
       <div className="min-w-0">
         <p className="text-[12px] font-light text-slate-500 dark:text-slate-400">{label}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-[30px] font-light leading-none tabular-nums text-slate-900 dark:text-white">
+        <p className="mt-0.5 text-[28px] font-light leading-none tabular-nums text-slate-900 dark:text-white">
           {value}
-          {delta && (
-            <span className={`flex items-center gap-1 text-[10px] text-teal-600 dark:text-teal-400 ${mono}`}>
-              <svg viewBox="0 0 12 12" className="h-2 w-2" fill="currentColor" aria-hidden="true">
-                <path d="M6 2.5 10.5 9.5h-9z" />
-              </svg>
-              {delta}
-            </span>
-          )}
         </p>
       </div>
     </div>
   );
 }
 
-function StatusPill({ status }: { status: OpStatus }) {
-  const s = STATUS_STYLE[status];
+function TableSkeleton({ th }: { th: string }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] ${s.pill}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
-      {status}
-    </span>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[760px] border-collapse">
+        <thead>
+          <tr className="border-b border-slate-100 bg-slate-50/80 dark:border-white/[0.06] dark:bg-white/[0.02]">
+            <th scope="col" className={th}>Operator</th>
+            <th scope="col" className={th}>Operator Code</th>
+            <th scope="col" className={th}>Country</th>
+            <th scope="col" className={th}>Status</th>
+            <th scope="col" className={th}>Created</th>
+            <th scope="col" className={`${th} text-right`}>Actions</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <tr key={i} className="animate-pulse">
+              <td className="px-5 py-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="h-10 w-10 shrink-0 rounded-xl bg-slate-200/70 dark:bg-white/[0.06]" />
+                  <div className="space-y-2">
+                    <div className="h-3.5 w-36 rounded-md bg-slate-200/80 dark:bg-white/[0.08]" />
+                    <div className="h-2.5 w-24 rounded-md bg-slate-100 dark:bg-white/[0.04]" />
+                  </div>
+                </div>
+              </td>
+              <td className="px-5 py-4">
+                <div className="h-6 w-24 rounded-md bg-slate-100 dark:bg-white/[0.05]" />
+              </td>
+              <td className="px-5 py-4">
+                <div className="h-6 w-14 rounded-md bg-slate-100 dark:bg-white/[0.05]" />
+              </td>
+              <td className="px-5 py-4">
+                <div className="h-5 w-16 rounded-full bg-slate-100 dark:bg-white/[0.05]" />
+              </td>
+              <td className="px-5 py-4">
+                <div className="h-3.5 w-24 rounded-md bg-slate-100 dark:bg-white/[0.04]" />
+              </td>
+              <td className="px-5 py-4 text-right">
+                <div className="ml-auto h-7 w-7 rounded-lg bg-slate-100 dark:bg-white/[0.04]" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function Chip({ children, more = false }: { children: ReactNode; more?: boolean }) {
+function EmptyOperatorsIllustration({ isSearch = false }: { isSearch?: boolean }) {
+  if (isSearch) {
+    return (
+      <div className="relative mb-4 flex h-20 w-20 items-center justify-center">
+        <div className="absolute inset-0 rounded-full bg-indigo-500/10 blur-xl dark:bg-indigo-500/20" />
+        <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/20 dark:bg-indigo-500/10">
+          <svg
+            className="h-7 w-7 text-indigo-500 dark:text-indigo-400"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+            <path d="M8.5 11h5" strokeDasharray="1.5 1.5" />
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <span
-      className={
-        "rounded-md px-2 py-1 text-[11px] " +
-        (more
-          ? `border border-slate-200 bg-white text-slate-500 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-400 ${mono}`
-          : "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200/60 dark:bg-indigo-400/10 dark:text-indigo-300 dark:ring-1 dark:ring-inset dark:ring-indigo-300/20")
+    <div className="relative mb-5 flex h-24 w-24 items-center justify-center">
+      <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-indigo-500/25 via-indigo-400/15 to-teal-400/20 blur-xl" />
+      <div className="absolute inset-0 rounded-3xl border border-dashed border-indigo-200/70 bg-gradient-to-b from-indigo-50/30 to-transparent dark:border-white/[0.08] dark:from-white/[0.02] dark:to-transparent" />
+      <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-100/80 bg-white shadow-[0_8px_20px_-6px_rgba(99,102,241,0.22)] dark:border-white/[0.1] dark:bg-[#060A17] dark:shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+        <svg
+          className="h-7 w-7 text-indigo-600 dark:text-indigo-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 2a10 10 0 0 0-7.07 17.07l1.42-1.42A8 8 0 1 1 12 4v-2z" />
+          <path d="M12 6a6 6 0 0 0-4.24 10.24l1.42-1.42A4 4 0 1 1 12 8V6z" />
+          <circle cx="12" cy="12" r="2" />
+          <path d="M12 14v8M8 22h8" />
+        </svg>
+      </div>
+      <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-teal-400 text-slate-900 shadow-sm ring-2 ring-white dark:ring-[#060A17]">
+        <Plus className="h-3.5 w-3.5 stroke-[2.6]" />
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────── Row Menu ────────────────────────────── */
+
+function RowMenu({
+  operator,
+  onConfigureCapability
+}: {
+  operator: Operator;
+  onConfigureCapability: (op: Operator) => void;
+}) {
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const open = pos !== null;
+
+  const close = () => setPos(null);
+
+  const toggle = () => {
+    if (open) return close();
+    const r = btnRef.current!.getBoundingClientRect();
+    setPos({ top: r.bottom + 6, right: window.innerWidth - r.right });
+  };
+
+  const item =
+    "flex w-full items-center gap-2.5 font-light cursor-pointer rounded-md px-3 py-2 text-sm transition-colors duration-150";
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={toggle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Actions for ${operator.name}`}
+        className={
+          "flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-slate-400 transition-all duration-200 " +
+          "hover:border-slate-200 hover:bg-white hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 " +
+          "dark:hover:border-white/[0.08] dark:hover:bg-white/[0.04] dark:hover:text-slate-200 " +
+          (open ? "border-slate-200 bg-white text-slate-700 dark:border-white/[0.08] dark:bg-white/[0.05]" : "")
+        }
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: "fixed", top: pos.top, right: pos.right }}
+            className="sv-rise z-50 w-52 rounded-md border border-slate-200 bg-white p-1.5 shadow-[0_20px_40px_-12px_rgba(15,23,42,0.3)] dark:border-white/[0.08] dark:bg-[#060A17]"
+          >
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                close();
+                onConfigureCapability(operator);
+              }}
+              className={`${item} text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 dark:text-slate-300 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300`}
+            >
+              <Settings2 className="h-4 w-4 text-indigo-500" />
+              Configure Capability
+            </button>
+            <div className="my-1 h-px bg-slate-100 dark:bg-white/[0.06]" />
+            <button
+              role="menuitem"
+              type="button"
+              onClick={close}
+              className={`${item} text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.04] dark:hover:text-white`}
+            >
+              <Eye className="h-4 w-4" />
+              View details
+            </button>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+/* ────────────────────────────── Add Operator Modal ────────────────────────────── */
+
+function CreateOperatorModal({
+  onClose
+}: {
+  onClose: () => void;
+}) {
+  const [operatorCode, setOperatorCode] = useState("");
+  const [name, setName] = useState("");
+  const [countryCode, setCountryCode] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const createMutation = useCreateOperator();
+
+  const handleClose = () => {
+    setValidationError(null);
+    setOperatorCode("");
+    setName("");
+    setCountryCode("");
+    createMutation.reset();
+    onClose();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = operatorCode.trim().toUpperCase();
+    const cleanName = name.trim();
+    const cleanCountry = countryCode.trim().toUpperCase();
+
+    if (!cleanCode) {
+      setValidationError("Operator code is required.");
+      return;
+    }
+    if (!cleanName) {
+      setValidationError("Operator name is required.");
+      return;
+    }
+    if (!cleanCountry) {
+      setValidationError("Country code is required (e.g. NG).");
+      return;
+    }
+
+    setValidationError(null);
+    try {
+      await createMutation.mutateAsync({
+        operatorCode: cleanCode,
+        name: cleanName,
+        countryCode: cleanCountry
+      });
+      handleClose();
+    } catch {
+      // Handled via createMutation.error
+    }
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"
+        onClick={handleClose}
+        aria-hidden="true"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-operator-title"
+        className="relative w-full max-w-lg rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl transition-all dark:border-white/[0.08] dark:bg-[#060A17] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
+      >
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 id="create-operator-title" className="text-lg font-medium text-slate-900 dark:text-white">
+              Add New Operator
+            </h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Register a new mobile network operator integration on the platform.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Operator Code
+            </label>
+            <input
+              type="text"
+              value={operatorCode}
+              onChange={(e) => setOperatorCode(e.target.value.toUpperCase())}
+              placeholder="e.g. MTN_NG"
+              className={`${control} mt-1 w-full px-3.5 uppercase font-mono text-sm`}
+              disabled={createMutation.isPending}
+            />
+            <p className={`mt-1 text-[11px] text-slate-400 dark:text-slate-500 ${mono}`}>
+              Standard operator code identifier (e.g. MTN_NG, AIRTEL_NG).
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Operator Name
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. MTN Nigeria"
+              className={`${control} mt-1 w-full px-3.5 text-sm`}
+              disabled={createMutation.isPending}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Country Code
+            </label>
+            <input
+              type="text"
+              maxLength={4}
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
+              placeholder="e.g. NG"
+              className={`${control} mt-1 w-full px-3.5 uppercase font-mono text-sm`}
+              disabled={createMutation.isPending}
+            />
+            <p className={`mt-1 text-[11px] text-slate-400 dark:text-slate-500 ${mono}`}>
+              2-letter ISO country code (e.g. NG, GH, KE).
+            </p>
+          </div>
+
+          {(validationError || createMutation.isError) && (
+            <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">
+              {validationError ||
+                (createMutation.error instanceof Error
+                  ? createMutation.error.message
+                  : "Failed to register operator. Please check endpoint connectivity.")}
+            </div>
+          )}
+
+          <div className="mt-6 flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={createMutation.isPending}
+              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+            >
+              {createMutation.isPending ? "Adding…" : "Add Operator"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ────────────────────────────── Configure Capability Modal ────────────────────────────── */
+
+const CAPABILITIES = [
+  { id: "USSD", label: "USSD", hint: "Menu sessions", icon: Hash },
+  { id: "SMS", label: "SMS", hint: "Text messages", icon: MessageSquare },
+  { id: "VOICE", label: "Voice", hint: "Calls", icon: Phone },
+  { id: "CHARGING", label: "Charging", hint: "Billing", icon: Wallet }
+] as const;
+
+const codeChip =
+  "rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 dark:bg-white/[0.06] dark:text-slate-300";
+
+type SelectOption = { value: string; label: string; badge?: string };
+
+/** Dropdown used for the tenant picker: styled list, optional search, full keyboard support. */
+function TenantSelect({
+  id,
+  value,
+  onChange,
+  options,
+  searchable,
+  disabled
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: SelectOption[];
+  searchable: boolean;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const listId = useId();
+
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q
+      ? options.filter((o) => o.label.toLowerCase().includes(q) || (o.badge ?? "").toLowerCase().includes(q))
+      : options;
+  }, [options, query]);
+
+  const selected = options.find((o) => o.value === value);
+
+  const close = () => {
+    setOpen(false);
+    setQuery("");
+  };
+  const choose = (o: SelectOption) => {
+    onChange(o.value);
+    close();
+  };
+  const openList = () => {
+    setActive(Math.max(options.findIndex((o) => o.value === value), 0));
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery("");
       }
-    >
-      {children}
-    </span>
-  );
-}
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
 
-function IconButton({ label, children }: { label: string; children: ReactNode }) {
+  useEffect(() => {
+    if (open && searchable) searchRef.current?.focus();
+  }, [open, searchable]);
+
+  useEffect(() => {
+    if (open) listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    if (!open) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        openList();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation(); // close the list, not the whole modal
+      close();
+      triggerRef.current?.focus();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, list.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (list[active]) choose(list[active]);
+    } else if (e.key === "Tab") {
+      close();
+    }
+  };
+
   return (
-    <button
-      type="button"
-      aria-label={label}
-      className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-100"
-    >
-      {children}
-    </button>
+    <div ref={rootRef} className="relative" onKeyDown={onKeyDown}>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        disabled={disabled}
+        onClick={() => (open ? close() : openList())}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        className={`${control} flex w-full items-center justify-between gap-2 px-3.5 text-left disabled:opacity-60`}
+      >
+        {selected ? (
+          <span className="flex min-w-0 items-center gap-2.5">
+            {selected.badge && <span className={codeChip}>{selected.badge}</span>}
+            <span className="truncate">{selected.label}</span>
+          </span>
+        ) : (
+          <span className="text-slate-400 dark:text-slate-500">Choose a tenant</span>
+        )}
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div className="sv-pop absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_20px_40px_-12px_rgba(15,23,42,0.3)] dark:border-white/[0.1] dark:bg-[#0B1224] dark:shadow-[0_20px_40px_rgba(0,0,0,0.6)]">
+          {searchable && (
+            <div className="flex items-center gap-2 border-b border-slate-100 px-3 dark:border-white/[0.06]">
+              <Search className="h-4 w-4 shrink-0 text-slate-400" />
+              <input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(0);
+                }}
+                placeholder="Search tenants"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={listId}
+                aria-autocomplete="list"
+                className="h-10 w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+              />
+            </div>
+          )}
+          <ul ref={listRef} id={listId} role="listbox" className="max-h-56 overflow-y-auto p-1">
+            {list.length === 0 ? (
+              <li className="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400">No matching tenants</li>
+            ) : (
+              list.map((o, i) => (
+                <li
+                  key={o.value}
+                  role="option"
+                  aria-selected={o.value === value}
+                  data-active={i === active}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => choose(o)}
+                  className={
+                    "flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm " +
+                    (i === active
+                      ? "bg-indigo-50 text-indigo-900 dark:bg-indigo-500/10 dark:text-white"
+                      : "text-slate-700 dark:text-slate-200")
+                  }
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {o.badge && <span className={codeChip}>{o.badge}</span>}
+                    <span className="truncate">{o.label}</span>
+                  </span>
+                  {o.value === value && <Check className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" />}
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
-/* ────────────────────────────── Page ────────────────────────────── */
+function ConfigureCapabilityModal({
+  operator,
+  onClose
+}: {
+  operator: Operator;
+  onClose: () => void;
+}) {
+  const { data: tenants = [] } = useTenants();
+  const [selectedTenantId, setSelectedTenantId] = useState("");
+  const [capability, setCapability] = useState("USSD");
+  const [shortcode, setShortcode] = useState("*384#");
+  const [notes, setNotes] = useState("");
+  const [successMsg, setSuccessMsg] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const configureMutation = useConfigureOperatorCapability();
+  const busy = configureMutation.isPending || successMsg;
+
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  const tenantOptions = useMemo<SelectOption[]>(
+    () => tenants.map((t) => ({ value: t.id, label: t.name, badge: t.tenantCode })),
+    [tenants]
+  );
+
+  const handleClose = () => {
+    setValidationError(null);
+    setSuccessMsg(false);
+    configureMutation.reset();
+    onClose();
+  };
+
+  // Escape closes the modal; page scroll is locked while it is open; first field gets focus.
+  const closeRef = useRef(handleClose);
+  closeRef.current = handleClose;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    cardRef.current?.querySelector<HTMLElement>("form input:not([disabled]), form button[aria-haspopup]")?.focus();
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  const handleConfigure = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanTenantId = selectedTenantId.trim();
+
+    if (!cleanTenantId) {
+      setValidationError("Choose the tenant this applies to.");
+      return;
+    }
+
+    setValidationError(null);
+    try {
+      await configureMutation.mutateAsync({
+        tenantId: cleanTenantId,
+        operatorTenantId: operator.id,
+        capability,
+        payload: {
+          operatorCode: operator.operatorCode,
+          capability,
+          shortcode: shortcode.trim(),
+          notes: notes.trim()
+        }
+      });
+      setSuccessMsg(true);
+      setTimeout(() => {
+        handleClose();
+      }, 1200);
+    } catch {
+      // Handled by configureMutation.error
+    }
+  };
+
+  const errorText =
+    validationError ||
+    (configureMutation.isError
+      ? configureMutation.error instanceof Error
+        ? configureMutation.error.message
+        : "Couldn’t save the configuration. Try again."
+      : null);
+
+  const label = "text-sm font-light text-slate-800 dark:text-slate-200";
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm">
+      <style>{`
+        @keyframes sv-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+        .sv-pop { animation: sv-pop .16s cubic-bezier(.22,1,.36,1); }
+        @media (prefers-reduced-motion: reduce) { .sv-pop { animation: none; } }
+      `}</style>
+
+      <div
+        className="flex min-h-full items-center justify-center p-4"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) handleClose();
+        }}
+      >
+        <div
+          ref={cardRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="configure-cap-title"
+          className="sv-pop relative w-full max-w-md rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#060A17] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
+        >
+          {/* Header */}
+          <div className="flex items-start gap-3.5 px-6 pt-6">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-600/10 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/20">
+              <Settings2 className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 id="configure-cap-title" className="text-base font-light text-slate-900 dark:text-white">
+                Configure Capability
+              </h3>
+              <p className="mt-1 text-[13px] font-light leading-6 text-slate-500">
+                Set up a service for{" "}
+                <span className="font-light text-indigo-400">{operator.name}</span>{" "}
+                <span className={codeChip}>{operator.operatorCode}</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Close"
+              className="-mr-2 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleConfigure} noValidate>
+            <div className="mt-5 space-y-5 px-6">
+              {/* Tenant */}
+              <div>
+                <label htmlFor="cap-tenant" className={label}>
+                  Tenant
+                </label>
+                <div className="mt-1.5">
+                  {tenants.length > 0 ? (
+                    <TenantSelect
+                      id="cap-tenant"
+                      value={selectedTenantId}
+                      onChange={setSelectedTenantId}
+                      options={tenantOptions}
+                      searchable={tenants.length > 6}
+                      disabled={busy}
+                    />
+                  ) : (
+                    <input
+                      id="cap-tenant"
+                      type="text"
+                      value={selectedTenantId}
+                      onChange={(e) => setSelectedTenantId(e.target.value)}
+                      placeholder="Paste the tenant ID"
+                      className={`${control} w-full px-3.5 font-mono`}
+                      disabled={busy}
+                    />
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  The tenant that will use this capability on {operator.name}.
+                </p>
+              </div>
+
+              {/* Capability */}
+              <div>
+                <span id="cap-label" className={label}>
+                  Capability
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="cap-label"
+                  className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4"
+                >
+                  {CAPABILITIES.map(({ id, label: capLabel, hint, icon: CapIcon }) => {
+                    const on = capability === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={busy}
+                        onClick={() => setCapability(id)}
+                        className={
+                          "flex flex-col cursor-pointer items-start gap-1 rounded-md border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60 " +
+                          (on
+                            ? "border-indigo-500 bg-indigo-50 text-indigo-800 dark:border-indigo-400/70 dark:bg-indigo-500/10 dark:text-indigo-100"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:border-white/20")
+                        }
+                      >
+                        <CapIcon
+                          className={`h-4 w-4 ${on ? "text-indigo-600 dark:text-indigo-300" : "text-slate-400"}`}
+                        />
+                        <span className="text-[13px] font-medium">{capLabel}</span>
+                        <span className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">{hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* USSD shortcode */}
+              {capability === "USSD" && (
+                <div>
+                  <label htmlFor="cap-shortcode" className={label}>
+                    USSD shortcode
+                  </label>
+                  <input
+                    id="cap-shortcode"
+                    type="text"
+                    value={shortcode}
+                    onChange={(e) => setShortcode(e.target.value)}
+                    placeholder="*384#"
+                    className={`${control} mt-1.5 w-full px-3.5 font-mono`}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+
+              {/* Notes */}
+              <div>
+                <label htmlFor="cap-notes" className={`${label} flex items-baseline justify-between`}>
+                  Notes
+                  <span className="text-xs font-normal text-slate-400 dark:text-slate-500">Optional</span>
+                </label>
+                <input
+                  id="cap-notes"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Primary USSD gateway"
+                  className={`${control} mt-1.5 w-full px-3.5`}
+                  disabled={busy}
+                />
+              </div>
+
+              {errorText && (
+                <div
+                  role="alert"
+                  className="rounded-lg bg-rose-50 px-3.5 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+                >
+                  {errorText}
+                </div>
+              )}
+
+              {successMsg && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-lg bg-teal-50 px-3.5 py-3 text-sm font-medium text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
+                >
+                  <Check className="h-4 w-4" />
+                  Capability saved.
+                </div>
+              )}
+            </div>
+
+            {/* Actions */}
+            <div className="mt-6 flex items-center justify-end gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50/70 px-6 py-4 dark:border-white/[0.06] dark:bg-white/[0.02]">
+              <button
+                type="button"
+                onClick={handleClose}
+                disabled={busy}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm transition-all hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+              >
+                {configureMutation.isPending ? "Saving…" : successMsg ? "Saved" : "Save capability"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ────────────────────────────── Main Page ────────────────────────────── */
 
 export default function OperatorHubPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
   const [page, setPage] = useState(1);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [activeCapabilityOp, setActiveCapabilityOp] = useState<Operator | null>(null);
 
-  const stats = useMemo(
-    () => ({
-      operators: OPERATORS.length,
-      connections: OPERATORS.reduce((a, o) => a + o.connections, 0),
-      countries: new Set(OPERATORS.map((o) => o.cc)).size,
-      failed: 0
-    }),
-    []
-  );
+  // TanStack Query for Operators
+  const { data: operators = [], isLoading, isError, error, refetch, isFetching } = useOperators();
 
+  // Summary Metrics calculated dynamically from live data
+  const stats = useMemo(() => {
+    const totalOps = operators.length;
+    const activeOps = operators.filter((o) => o.status?.toUpperCase() === "ACTIVE").length;
+    const countries = new Set(operators.map((o) => o.countryCode)).size;
+    const inactive = totalOps - activeOps;
+    return {
+      total: totalOps,
+      active: activeOps,
+      countries,
+      inactive
+    };
+  }, [operators]);
+
+  // Filtering
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return OPERATORS.filter((o) => {
-      if (filter !== "All" && o.status !== filter) return false;
+    return operators.filter((o) => {
+      if (filter !== "All" && o.status?.toUpperCase() !== filter.toUpperCase()) return false;
       if (!q) return true;
-      return [o.name, o.country, o.networkId, o.mcc, o.mnc, ...o.capabilities].some((v) =>
-        v.toLowerCase().includes(q)
+      return (
+        o.name.toLowerCase().includes(q) ||
+        o.operatorCode.toLowerCase().includes(q) ||
+        o.countryCode.toLowerCase().includes(q)
       );
     });
-  }, [query, filter]);
+  }, [operators, query, filter]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
-  const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const startIdx = (current - 1) * PAGE_SIZE;
+  const rows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+  const hasFilters = query || filter !== "All";
+
+  const resetFilters = () => {
+    setQuery("");
+    setFilter("All");
+    setPage(1);
+  };
 
   const exportCsv = () => {
-    const head = ["Operator", "MCC", "MNC", "Country", "Network ID", "Connections", "Status", "Capabilities"];
+    const head = ["Operator Name", "Operator Code", "Country Code", "Status", "Created At"];
     const body = filtered.map((o) =>
-      [o.name, o.mcc, o.mnc, o.country, o.networkId, o.connections, o.status, o.capabilities.join("|")]
+      [o.name, o.operatorCode, o.countryCode, o.status, o.createdAt]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(",")
     );
@@ -252,9 +1017,12 @@ export default function OperatorHubPage() {
     URL.revokeObjectURL(url);
   };
 
+  const th =
+    "px-5 py-3.5 text-left text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500 font-mono";
+
   return (
     <div className="relative min-h-full">
-      {/* ── Atmosphere echoing sidebar glow ── */}
+      {/* ── Atmosphere ── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -left-20 -top-20 h-[520px] w-[520px] bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.08),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.18),transparent_65%)]" />
         <div className="absolute right-0 top-32 h-[450px] w-[450px] bg-[radial-gradient(ellipse_at_center,rgba(45,212,191,0.04),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(45,212,191,0.08),transparent_65%)]" />
@@ -270,54 +1038,89 @@ export default function OperatorHubPage() {
         {/* Header */}
         <header className="sv-rise flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className={`text-[10px] uppercase tracking-[0.28em] text-slate-400 dark:text-slate-500 ${mono}`}>Network</p>
-            <h2 className="mt-3 text-[30px] font-light tracking-tight text-slate-900 dark:text-white">
-              Operator <span className="font-medium text-indigo-600 dark:text-indigo-400">Hub</span>
+            <p className={`text-[10px] uppercase tracking-[0.28em] text-slate-400 dark:text-slate-500 ${mono}`}>
+              Network Infrastructure
+            </p>
+            <h2 className="mt-2 text-[28px] font-light tracking-tight text-slate-900 dark:text-white">
+              Operator <span className="text-indigo-600 dark:text-indigo-400 font-medium">Hub</span>
             </h2>
-            <p className="mt-2 text-[13px] font-light text-slate-500 dark:text-slate-400">
-              Manage telecommunications operator integrations and core network capabilities.
+            <p className="mt-1 text-[13px] font-light text-slate-500 dark:text-slate-400">
+              Manage telecommunications operator integrations, routing codes, and core network capabilities.
             </p>
           </div>
-          <button
-            type="button"
-            className="inline-flex h-10 items-center gap-2 rounded-md bg-gradient-to-r from-indigo-500 to-indigo-600 px-4 text-[13px] font-medium text-white shadow-[0_8px_20px_-8px_rgba(99,102,241,0.7)] ring-1 ring-white/20 transition-all hover:from-indigo-400 hover:to-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
-          >
-            <PlusIcon />
-            Add new operator
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:border-white/15 dark:hover:text-white"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-400 active:scale-[0.99]"
+            >
+              <Plus className="h-4 w-4" />
+              Add new operator
+            </button>
+          </div>
         </header>
 
         {/* Stats */}
         <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard index={0} label="Active operators" value={stats.operators} icon={<Icon name={"operators" as IconName} className="h-[18px] w-[18px]" strokeWidth={1.7} />} />
-          <StatCard index={1} label="Total connections" value={stats.connections} delta="6" icon={<Icon name={"connections" as IconName} className="h-[18px] w-[18px]" strokeWidth={1.7} />} />
-          <StatCard index={2} label="Countries covered" value={stats.countries} icon={<GlobeIcon />} />
-          <StatCard index={3} label="Failed integrations" value={stats.failed} tone="teal" icon={<Icon name={"check" as IconName} className="h-[18px] w-[18px]" strokeWidth={1.7} />} />
+          <StatCard
+            index={0}
+            label="Total operators"
+            value={stats.total}
+            icon={<Icon name={"operators" as IconName} className="h-5 w-5" strokeWidth={1.7} />}
+          />
+          <StatCard
+            index={1}
+            label="Active operators"
+            value={stats.active}
+            tone="teal"
+            icon={<Check className="h-5 w-5" />}
+          />
+          <StatCard
+            index={2}
+            label="Countries covered"
+            value={stats.countries}
+            icon={<Icon name={"globe" as IconName} className="h-5 w-5" strokeWidth={1.7} />}
+          />
+          <StatCard
+            index={3}
+            label="Inactive / Onboarding"
+            value={stats.inactive}
+            icon={<Icon name={"check" as IconName} className="h-5 w-5" strokeWidth={1.7} />}
+          />
         </section>
 
-        {/* Table card */}
+        {/* Table Card */}
         <section className={`sv-rise ${card} overflow-hidden`} style={{ animationDelay: "260ms" }}>
           {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-100 dark:border-white/[0.06]">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-              <label className="relative block w-full max-w-[304px]">
+              <label className="relative block w-full max-w-[280px]">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <FilterIcon />
+                  <Icon name={"search" as IconName} className="h-4 w-4" />
                 </span>
                 <input
-                  type="text"
+                  type="search"
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Filter operators…"
+                  placeholder="Search by operator or code…"
                   aria-label="Filter operators"
-                  className="h-9 w-full rounded-lg border border-slate-200/80 bg-white pl-9 pr-3 text-[12px] text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-white/15 dark:focus:border-indigo-400 dark:focus:bg-white/[0.05]"
+                  className={`${control} w-full pl-9 pr-3 text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500 [&::-webkit-search-cancel-button]:appearance-none`}
                 />
               </label>
 
-              <div role="tablist" aria-label="Status filter" className="inline-flex rounded-lg bg-slate-100 p-[3px] dark:bg-white/[0.04] dark:ring-1 dark:ring-inset dark:ring-white/[0.06]">
+              <div role="tablist" aria-label="Status filter" className="inline-flex  rounded-lg bg-slate-100 p-0.5 dark:bg-white/[0.04] dark:ring-1 dark:ring-inset dark:ring-white/[0.06]">
                 {FILTERS.map((f) => {
                   const on = filter === f;
                   return (
@@ -331,9 +1134,9 @@ export default function OperatorHubPage() {
                         setPage(1);
                       }}
                       className={
-                        `h-7 rounded-md px-3 text-[10px] uppercase tracking-[0.1em] outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-indigo-400/60 ${mono} ` +
+                        `h-7 rounded-md px-3 cursor-pointer text-[11px] font-medium outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-indigo-400/60 ${mono} ` +
                         (on
-                          ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 dark:bg-indigo-500 dark:shadow-indigo-500/40"
+                          ? "bg-indigo-600 text-white shadow-sm dark:bg-indigo-500"
                           : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100")
                       }
                     >
@@ -342,133 +1145,235 @@ export default function OperatorHubPage() {
                   );
                 })}
               </div>
+
+              {/* {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear filters
+                </button>
+              )} */}
             </div>
 
             <button
               type="button"
               onClick={exportCsv}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-[12px] text-indigo-600 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-indigo-300 dark:hover:border-indigo-400/30 dark:hover:bg-indigo-400/10"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs text-indigo-600 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-indigo-300 dark:hover:border-indigo-400/30 dark:hover:bg-indigo-400/10"
             >
-              <DownloadIcon />
+              <Download className="h-3.5 w-3.5" />
               Export CSV
             </button>
           </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] uppercase tracking-[0.1em] text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-slate-400">
-                  <th className="px-5 py-4 font-normal">Operator · MCC/MNC</th>
-                  <th className="px-3 py-4 font-normal">Country</th>
-                  <th className="px-3 py-4 font-normal">Network ID</th>
-                  <th className="px-3 py-4 font-normal">Connections</th>
-                  <th className="px-3 py-4 font-normal">Status</th>
-                  <th className="px-3 py-4 font-normal">Capabilities</th>
-                  <th className="px-5 py-4 text-right font-normal">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                {rows.map((o) => {
-                  const shown = o.capabilities.slice(0, MAX_CHIPS);
-                  const extra = o.capabilities.length - shown.length;
-                  return (
-                    <tr key={o.networkId} className="transition-colors duration-200 hover:bg-indigo-50/25 dark:hover:bg-white/[0.025]">
-                      <td className="px-5 py-4">
-                        <p className="text-[13px] text-slate-900 dark:text-white">{o.name}</p>
-                        <p className={`mt-1.5 text-[10px] tracking-wide text-slate-400 dark:text-slate-500 ${mono}`}>
-                          MCC {o.mcc} · MNC {o.mnc}
-                        </p>
-                      </td>
-                      <td className="px-3 py-4">
-                        <span className="flex items-center gap-2.5 text-[13px] text-slate-600 dark:text-slate-300">
-                          <span className={`rounded bg-slate-100 px-1.5 py-1 text-[8px] font-medium leading-none text-slate-500 dark:bg-white/[0.05] dark:text-slate-400 dark:ring-1 dark:ring-inset dark:ring-white/[0.06] ${mono}`}>
-                            {o.cc}
-                          </span>
-                          {o.country}
-                        </span>
-                      </td>
-                      <td className={`px-3 py-4 text-[11px] tracking-wide text-indigo-600 dark:text-indigo-400 ${mono}`}>{o.networkId}</td>
-                      <td className="px-3 py-4 text-[13px] tabular-nums text-slate-800 dark:text-slate-100">{o.connections}</td>
-                      <td className="px-3 py-4">
-                        <StatusPill status={o.status} />
-                      </td>
-                      <td className="px-3 py-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {shown.map((c) => (
-                            <Chip key={c}>{c}</Chip>
-                          ))}
-                          {extra > 0 && <Chip more>+{extra}</Chip>}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center justify-end gap-1">
-                          <IconButton label={`View ${o.name}`}>
-                            <EyeIcon />
-                          </IconButton>
-                          <IconButton label={`More actions for ${o.name}`}>
-                            <DotsIcon />
-                          </IconButton>
-                        </div>
-                      </td>
+          {/* Table Body / Loading / Error */}
+          {isLoading ? (
+            <TableSkeleton th={th} />
+          ) : isError ? (
+            <div className="flex flex-col items-center py-16 px-4 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500 dark:bg-rose-500/10">
+                <Icon name={"alert" as IconName} className="h-5 w-5" />
+              </span>
+              <p className="mt-4 text-sm font-medium text-slate-900 dark:text-white">
+                Failed to load operators
+              </p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                {error instanceof Error ? error.message : "Unable to reach the operator service endpoint."}
+              </p>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/80 dark:border-white/[0.06] dark:bg-white/[0.02]">
+                      <th scope="col" className={th}>Operator</th>
+                      <th scope="col" className={th}>Operator Code</th>
+                      <th scope="col" className={th}>Country</th>
+                      <th scope="col" className={th}>Status</th>
+                      <th scope="col" className={th}>Created</th>
+                      <th scope="col" className={`${th} text-right`}>Actions</th>
                     </tr>
-                  );
-                })}
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-5 py-14 text-center text-[13px] text-slate-400 dark:text-slate-500">
-                      No operators match your filters. Clear the search or choose another status.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                    {rows.map((o, i) => (
+                      <tr
+                        key={o.id}
+                        className="transition-colors duration-150 hover:bg-indigo-50/25 dark:hover:bg-white/[0.025]"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3.5">
+                            <span
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-light ring-1 ring-inset ${TILES[i % TILES.length]
+                                }`}
+                            >
+                              {o.name
+                                .split(" ")
+                                .slice(0, 2)
+                                .map((w) => w[0])
+                                .join("")
+                                .toUpperCase()}
+                            </span>
+                            <div className="min-w-0 leading-tight">
+                              <p className="text-[14px] font-light text-slate-800 dark:text-white truncate">
+                                {o.name}
+                              </p>
+                              <p className={`mt-0.5 text-xs text-slate-400 dark:text-slate-500 ${mono}`}>
+                                {o.id}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
 
-          {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 dark:border-white/[0.06]">
-            <p className={`text-[10px] tracking-wide text-slate-500 dark:text-slate-400 ${mono}`}>
-              Showing {rows.length} of {filtered.length} operators
-            </p>
-            <nav aria-label="Pagination" className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Previous page"
-                disabled={current === 1}
-                onClick={() => setPage(current - 1)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition-colors enabled:hover:border-slate-300 enabled:hover:text-slate-800 disabled:opacity-40 dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-slate-500 dark:enabled:hover:border-white/20 dark:enabled:hover:text-slate-200"
-              >
-                <ChevronIcon dir="left" />
-              </button>
-              {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  aria-current={p === current ? "page" : undefined}
-                  onClick={() => setPage(p)}
-                  className={
-                    "flex h-8 w-8 items-center justify-center rounded-lg text-[12px] transition-colors " +
-                    (p === current
-                      ? "bg-indigo-600 font-medium text-white shadow-[0_6px_14px_-6px_rgba(99,102,241,0.6)]"
-                      : "border border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-slate-400 dark:hover:border-white/20 dark:hover:text-slate-200")
-                  }
-                >
-                  {p}
-                </button>
-              ))}
-              <button
-                type="button"
-                aria-label="Next page"
-                disabled={current === pages}
-                onClick={() => setPage(current + 1)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors enabled:hover:border-slate-300 enabled:hover:text-slate-900 disabled:text-slate-300 disabled:opacity-40 dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-slate-400 dark:enabled:hover:border-white/20 dark:enabled:hover:text-slate-200"
-              >
-                <ChevronIcon dir="right" />
-              </button>
-            </nav>
-          </div>
+                        <td className="px-5 py-4">
+                          <span className={`inline-block rounded-md  bg-slate-100 px-2.5 py-1 text-xs font-light text-slate-700 dark:bg-white/[0.04] dark:text-indigo-300 dark:ring-1 dark:ring-inset dark:ring-white/[0.06] ${mono}`}>
+                            {o.operatorCode}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className={`inline-flex items-center font-light rounded bg-slate-100 px-2 py-0.5 text-xs font-light text-slate-600 dark:bg-white/[0.05] dark:text-slate-300 dark:ring-1 dark:ring-inset dark:ring-white/[0.06] ${mono}`}>
+                            {o.countryCode}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <StatusPill status={o.status} />
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 font-light text-[13px] text-slate-500 dark:text-slate-400">
+                          {fmtDate(o.createdAt)}
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setActiveCapabilityOp(o)}
+                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[14px] font-light text-indigo-600 hover:bg-indigo-50/50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-indigo-300 dark:hover:bg-white/[0.06]"
+                            >
+                              <Settings2 className="h-3.5 w-3.5" />
+                              Capability
+                            </button>
+                            <RowMenu
+                              operator={o}
+                              onConfigureCapability={setActiveCapabilityOp}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {rows.length === 0 && (
+                  <div className="flex flex-col items-center py-16 px-4 text-center">
+                    <EmptyOperatorsIllustration isSearch={Boolean(hasFilters)} />
+                    <p className="text-base font-medium text-slate-900 dark:text-white">
+                      {hasFilters ? "No matching operators found" : "No operators registered yet"}
+                    </p>
+                    <p className="mt-1.5 max-w-sm text-xs font-light leading-relaxed text-slate-500 dark:text-slate-400">
+                      {hasFilters
+                        ? "We couldn't find any operators matching your query or status filter."
+                        : "Your platform currently has no configured operators. Register your first network operator to begin routing services."}
+                    </p>
+                    <div className="mt-5 flex items-center gap-3">
+                      {hasFilters ? (
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-200 dark:hover:bg-white/[0.06]"
+                        >
+                          Clear filters
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAddModalOpen(true)}
+                          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-400"
+                        >
+                          <Plus className="h-4 w-4" />
+                          Add New Operator
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer / Pagination */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3.5 dark:border-white/[0.06] dark:bg-white/[0.015]">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {filtered.length === 0 ? (
+                    "No results"
+                  ) : (
+                    <>
+                      Showing <span className="font-medium text-slate-700 dark:text-slate-200">{startIdx + 1}</span> to{" "}
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{startIdx + rows.length}</span> of{" "}
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{filtered.length}</span> operators
+                    </>
+                  )}
+                </p>
+
+                {pages > 1 && (
+                  <nav aria-label="Pagination" className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={current === 1}
+                      onClick={() => setPage(current - 1)}
+                      className="flex h-8 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 disabled:opacity-40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300"
+                    >
+                      Previous
+                    </button>
+                    {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPage(p)}
+                        className={
+                          "flex h-8 w-8 items-center justify-center rounded-lg text-xs " +
+                          (p === current
+                            ? "bg-indigo-600 font-medium text-white shadow-sm"
+                            : "border border-slate-200 bg-white text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300")
+                        }
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={current === pages}
+                      onClick={() => setPage(current + 1)}
+                      className="flex h-8 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 disabled:opacity-40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300"
+                    >
+                      Next
+                    </button>
+                  </nav>
+                )}
+              </div>
+            </>
+          )}
         </section>
       </div>
+
+      {/* Modals */}
+      {addModalOpen && <CreateOperatorModal onClose={() => setAddModalOpen(false)} />}
+      {activeCapabilityOp && (
+        <ConfigureCapabilityModal
+          operator={activeCapabilityOp}
+          onClose={() => setActiveCapabilityOp(null)}
+        />
+      )}
     </div>
   );
 }

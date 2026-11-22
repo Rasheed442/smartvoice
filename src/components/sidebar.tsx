@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./Icon";
+import { useTenants } from "@/hooks/use-tenants";
+import { useOperators } from "@/hooks/use-operators";
 
 type NavItem = { label: string; href: string; icon: IconName; badge?: string };
 
@@ -11,7 +13,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
     title: "Platform",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-      { label: "Tenants", href: "/tenants", icon: "tenants", badge: "24" },
+      { label: "Tenants", href: "/tenants", icon: "tenants" },
       { label: "Operators", href: "/operators", icon: "operators" },
       { label: "Connections", href: "/connections", icon: "connections" },
       { label: "Catalogue", href: "/catalogue", icon: "catalogue" }
@@ -38,6 +40,10 @@ export function Sidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+  const { data: tenants } = useTenants();
+  const { data: operators } = useOperators();
+  const tenantBadge = tenants !== undefined ? String(tenants.length) : undefined;
+  const operatorBadge = operators !== undefined ? String(operators.length) : undefined;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
@@ -154,18 +160,27 @@ export function Sidebar({
 
                         <span className="flex-1 truncate">{item.label}</span>
 
-                        {item.badge && (
-                          <span
-                            className={
-                              "rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-none ring-1 ring-inset transition-colors duration-300 " +
-                              (active
-                                ? "bg-indigo-400/15 text-indigo-200 ring-indigo-300/20"
-                                : "bg-white/[0.04] text-slate-500 ring-white/[0.06] group-hover:text-slate-300")
-                            }
-                          >
-                            {item.badge}
-                          </span>
-                        )}
+                        {(() => {
+                          const badge =
+                            item.href === "/tenants"
+                              ? tenantBadge
+                              : item.href === "/operators"
+                                ? operatorBadge
+                                : item.badge;
+                          if (!badge) return null;
+                          return (
+                            <span
+                              className={
+                                "rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-none ring-1 ring-inset transition-colors duration-300 " +
+                                (active
+                                  ? "bg-indigo-400/15 text-indigo-200 ring-indigo-300/20"
+                                  : "bg-white/[0.04] text-slate-500 ring-white/[0.06] group-hover:text-slate-300")
+                              }
+                            >
+                              {badge}
+                            </span>
+                          );
+                        })()}
                       </Link>
                     </li>
                   );

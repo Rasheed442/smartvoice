@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useLogin } from "@/hooks/use-auth";
 
 /**
  * Design notes
@@ -78,6 +79,20 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [emailValue, setEmailValue] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("smartvoice_remember_email") || "";
+    }
+    return "";
+  });
+  const [rememberMe, setRememberMe] = useState(() => {
+    if (typeof window !== "undefined") {
+      return Boolean(localStorage.getItem("smartvoice_remember_email"));
+    }
+    return false;
+  });
+
+  const loginMutation = useLogin();
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -87,22 +102,51 @@ export default function LoginPage() {
     setStatus("loading");
 
     const form = new FormData(e.currentTarget);
-    const email = String(form.get("email") ?? "");
+    const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
 
+    if (!email || !password) {
+      setStatus("idle");
+      setError("Please provide both your work email and password.");
+      return;
+    }
+
     try {
-      // TODO: replace with your real authentication call, e.g.
-      // const res = await fetch("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      // if (!res.ok) throw new Error("Email or password is incorrect.");
-      void email;
-      void password;
-      await new Promise((r) => setTimeout(r, 1100));
+      const res = await loginMutation.mutateAsync({ email, password });
+
+      const resAny = res as unknown as Record<string, unknown>;
+      const dataObj = (res?.data || resAny?.data || resAny) as Record<string, unknown> | undefined;
+
+      const token =
+        (dataObj?.token as string | undefined) ||
+        (dataObj?.accessToken as string | undefined) ||
+        (dataObj?.access_token as string | undefined) ||
+        (resAny?.token as string | undefined) ||
+        (resAny?.accessToken as string | undefined);
+
+      if (token && typeof window !== "undefined") {
+        localStorage.setItem("smartvoice_token", token);
+        const maxAge = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
+        document.cookie = `smartvoice_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax`;
+      }
+
+      if (dataObj?.user && typeof window !== "undefined") {
+        localStorage.setItem("smartvoice_user", JSON.stringify(dataObj.user));
+      }
+
+      if (typeof window !== "undefined") {
+        if (rememberMe) {
+          localStorage.setItem("smartvoice_remember_email", email);
+        } else {
+          localStorage.removeItem("smartvoice_remember_email");
+        }
+      }
 
       setStatus("success");
-      setTimeout(() => router.push("/dashboard"), 600);
+      setTimeout(() => router.push("/dashboard"), 500);
     } catch (err) {
       setStatus("idle");
-      setError(err instanceof Error ? err.message : "Could not sign in. Try again.");
+      setError(err instanceof Error ? err.message : "Could not sign in. Please verify your credentials.");
     }
   }
 
@@ -222,6 +266,9 @@ export default function LoginPage() {
                   name="email"
                   type="email"
                   required
+                  value={emailValue}
+                  onChange={(e) => setEmailValue(e.target.value)}
+                  disabled={status !== "idle"}
                   autoComplete="email"
                   placeholder="you@company.com"
                   className={fieldInput}
@@ -243,6 +290,7 @@ export default function LoginPage() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   required
+                  disabled={status !== "idle"}
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   className={fieldInput}
@@ -250,6 +298,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
+                  disabled={status !== "idle"}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
                   className="mr-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors duration-200 hover:bg-slate-200/60 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
@@ -262,7 +311,14 @@ export default function LoginPage() {
             {/* Remember + forgot */}
             <div className="sv-rise flex items-center justify-between" style={{ animationDelay: "340ms" }}>
               <label className="group flex cursor-pointer select-none items-center gap-2.5 text-sm text-slate-600 dark:text-slate-400">
-                <input type="checkbox" name="remember" className="peer sr-only" />
+                <input
+                  type="checkbox"
+                  name="remember"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  disabled={status !== "idle"}
+                  className="peer sr-only"
+                />
                 <span className="flex h-[18px] w-[18px] items-center justify-center rounded-[6px] border border-slate-300 bg-white text-transparent transition-all duration-200 group-hover:border-slate-400 peer-checked:border-indigo-500 peer-checked:bg-indigo-500 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500/50 dark:border-slate-700 dark:bg-slate-900">
                   <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="m5 12.5 4.5 4.5L19 7.5" />
