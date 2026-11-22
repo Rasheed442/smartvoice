@@ -425,6 +425,7 @@ function CreateTenantModal({
 }: {
   onClose: () => void;
 }) {
+  const { toast } = useToast();
   const [tenantCode, setTenantCode] = useState("");
   const [name, setName] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -458,6 +459,11 @@ function CreateTenantModal({
       await createMutation.mutateAsync({
         tenantCode: cleanCode,
         name: cleanName
+      });
+      toast({
+        variant: "success",
+        title: "Tenant registered",
+        description: `${cleanName} (${cleanCode}) has been registered successfully.`,
       });
       handleClose();
     } catch {
@@ -573,6 +579,7 @@ function EditTenantModal({
   tenant: Tenant;
   onClose: () => void;
 }) {
+  const { toast } = useToast();
   const [tenantCode, setTenantCode] = useState(() => tenant.tenantCode || "");
   const [name, setName] = useState(() => tenant.name || "");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -607,6 +614,11 @@ function EditTenantModal({
           tenantCode: cleanCode,
           name: cleanName,
         },
+      });
+      toast({
+        variant: "success",
+        title: "Tenant updated",
+        description: `Successfully updated ${cleanName} (${cleanCode}).`,
       });
       handleClose();
     } catch {
@@ -722,6 +734,7 @@ function ToggleStatusModal({
   tenant: Tenant;
   onClose: () => void;
 }) {
+  const { toast } = useToast();
   const statusMutation = useUpdateTenantStatus();
   const isActive = tenant.status?.toUpperCase() === "ACTIVE";
   const targetStatus = isActive ? "SUSPENDED" : "ACTIVE";
@@ -731,6 +744,11 @@ function ToggleStatusModal({
       await statusMutation.mutateAsync({
         id: tenant.id,
         payload: { status: targetStatus },
+      });
+      toast({
+        variant: "success",
+        title: targetStatus === "ACTIVE" ? "Tenant activated" : "Tenant suspended",
+        description: `${tenant.name} has been ${targetStatus === "ACTIVE" ? "activated" : "suspended"} successfully.`,
       });
       onClose();
     } catch {

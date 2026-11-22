@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Check, X, AlertTriangle, Info } from "lucide-react";
 
@@ -131,6 +140,38 @@ function ToastItem({
   );
 }
 
+const emptySubscribe = () => () => {};
+
+function ToastContainer({
+  toasts,
+  onDismiss,
+}: {
+  toasts: Toast[];
+  onDismiss: (id: string) => void;
+}) {
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  if (!isClient || toasts.length === 0) return null;
+
+  return createPortal(
+    <div
+      aria-label="Notifications"
+      className="pointer-events-none fixed bottom-5 right-5 z-[9999] flex flex-col items-end gap-2.5"
+    >
+      {toasts.map((t) => (
+        <div key={t.id} className="pointer-events-auto">
+          <ToastItem toast={t} onDismiss={onDismiss} />
+        </div>
+      ))}
+    </div>,
+    document.body
+  );
+}
+
 /* ────────────────────────────── Provider ────────────────────────────── */
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -149,18 +190,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast, dismiss }}>
       {children}
-      {typeof window !== "undefined" &&
-        createPortal(
-          <div
-            aria-label="Notifications"
-            className="fixed bottom-5 right-5 z-[9999] flex flex-col items-end gap-2.5"
-          >
-            {toasts.map((t) => (
-              <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
-            ))}
-          </div>,
-          document.body
-        )}
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </ToastContext.Provider>
   );
 }

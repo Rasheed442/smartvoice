@@ -6,30 +6,52 @@ import { Icon, type IconName } from "./Icon";
 import { useTenants } from "@/hooks/use-tenants";
 import { useOperators } from "@/hooks/use-operators";
 
-type NavItem = { label: string; href: string; icon: IconName; badge?: string };
+type NavItem = {
+  label: string;
+  href: string;
+  icon: IconName;
+  badge?: string;
+  soon?: boolean;
+};
 
 const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Platform",
     items: [
-      { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-      { label: "Tenants", href: "/tenants", icon: "tenants" },
-      { label: "Operators", href: "/operators", icon: "operators" },
-      { label: "Connections", href: "/connections", icon: "connections" },
-      { label: "Catalogue", href: "/catalogue", icon: "catalogue" }
-    ]
+      { label: "Dashboard",    href: "/dashboard",   icon: "dashboard"   },
+      { label: "Tenants",      href: "/tenants",     icon: "tenants"     },
+      { label: "Operators",    href: "/operators",   icon: "operators"   },
+      { label: "Connections",  href: "/connections", icon: "connections" },
+      { label: "Products",     href: "/catalogue",   icon: "catalogue"   },
+    ],
   },
   {
-    title: "Operations",
+    title: "Commerce",
+    items: [
+      { label: "Subscriptions",  href: "/subscriptions",  icon: "subscriptions" },
+      { label: "Transactions",   href: "/transactions",   icon: "sort",         soon: true },
+    ],
+  },
+  {
+    title: "Subscribers",
     items: [
       { label: "Subscribers", href: "/subscribers", icon: "subscribers", badge: "842K" },
-      { label: "Subscriptions", href: "/subscriptions", icon: "subscriptions" }
-    ]
+    ],
+  },
+  {
+    title: "Media",
+    items: [
+      { label: "Media Jobs",    href: "/media-jobs",    icon: "wave",     soon: true },
+      { label: "Provisioning",  href: "/provisioning",  icon: "download", soon: true },
+    ],
   },
   {
     title: "Monitoring",
-    items: [{ label: "Audit logs", href: "/audit-logs", icon: "audit" }]
-  }
+    items: [
+      { label: "Audit Logs",  href: "/audit-logs", icon: "audit"  },
+      { label: "Health",      href: "/health",      icon: "alert", soon: true },
+    ],
+  },
 ];
 
 export function Sidebar({
@@ -40,13 +62,20 @@ export function Sidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
-  const { data: tenants } = useTenants();
+  const { data: tenants }   = useTenants();
   const { data: operators } = useOperators();
-  const tenantBadge = tenants !== undefined ? String(tenants.length) : undefined;
+
+  const tenantBadge   = tenants   !== undefined ? String(tenants.length)   : undefined;
   const operatorBadge = operators !== undefined ? String(operators.length) : undefined;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
+
+  const getBadge = (item: NavItem): string | undefined => {
+    if (item.href === "/tenants")   return tenantBadge;
+    if (item.href === "/operators") return operatorBadge;
+    return item.badge;
+  };
 
   return (
     <>
@@ -111,23 +140,44 @@ export function Sidebar({
         {/* ── Navigation ── */}
         <nav
           aria-label="Main"
-          className="relative flex-1 space-y-6 overflow-y-auto px-3 py-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative flex-1 space-y-5 overflow-y-auto px-3 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {SECTIONS.map((section) => (
             <div key={section.title}>
-              <div className="mb-2.5 flex items-center gap-3 px-3">
-                <p className="text-[11px] font-medium text-slate-500">
+              <div className="mb-2 flex items-center gap-3 px-3">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-600">
                   {section.title}
                 </p>
                 <span className="h-px flex-1 bg-gradient-to-r from-white/[0.07] to-transparent" />
               </div>
 
-              <ul className="space-y-1">
+              <ul className="space-y-0.5">
                 {section.items.map((item) => {
-                  const active = isActive(item.href);
+                  const active = !item.soon && isActive(item.href);
+                  const badge  = getBadge(item);
+
+                  if (item.soon) {
+                    return (
+                      <li key={item.href}>
+                        <span
+                          className="flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-3 text-[13px] text-slate-600 cursor-not-allowed select-none"
+                          title="Coming soon"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.02] ring-1 ring-inset ring-white/[0.04]">
+                            <Icon name={item.icon} className="h-[16px] w-[16px]" />
+                          </span>
+                          <span className="flex-1 truncate">{item.label}</span>
+                          <span className="rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-700 bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]">
+                            Soon
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  }
+
                   return (
                     <li key={item.href} className="relative">
-                      {/* Active indicator */}
+                      {/* Active indicator bar */}
                       <span
                         aria-hidden="true"
                         className={
@@ -160,27 +210,18 @@ export function Sidebar({
 
                         <span className="flex-1 truncate">{item.label}</span>
 
-                        {(() => {
-                          const badge =
-                            item.href === "/tenants"
-                              ? tenantBadge
-                              : item.href === "/operators"
-                                ? operatorBadge
-                                : item.badge;
-                          if (!badge) return null;
-                          return (
-                            <span
-                              className={
-                                "rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-none ring-1 ring-inset transition-colors duration-300 " +
-                                (active
-                                  ? "bg-indigo-400/15 text-indigo-200 ring-indigo-300/20"
-                                  : "bg-white/[0.04] text-slate-500 ring-white/[0.06] group-hover:text-slate-300")
-                              }
-                            >
-                              {badge}
-                            </span>
-                          );
-                        })()}
+                        {badge && (
+                          <span
+                            className={
+                              "rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-none ring-1 ring-inset transition-colors duration-300 " +
+                              (active
+                                ? "bg-indigo-400/15 text-indigo-200 ring-indigo-300/20"
+                                : "bg-white/[0.04] text-slate-500 ring-white/[0.06] group-hover:text-slate-300")
+                            }
+                          >
+                            {badge}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   );
@@ -190,23 +231,61 @@ export function Sidebar({
           ))}
         </nav>
 
-        {/* ── Workspace card ── */}
-        <div className="relative p-3">
-          <div className="rounded-xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-3 ring-1 ring-inset ring-white/[0.08]">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-400/10 text-teal-300 ring-1 ring-inset ring-teal-300/20">
-                <Icon name="check" className="h-[17px] w-[17px]" />
-              </span>
-              <div className="min-w-0 flex-1 leading-tight">
-                <p className="truncate text-[13px] font-medium text-slate-100">
-                  Production
-                </p>
-                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-                  <span className="h-1.5 w-1.5 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.9)]" />
-                  Connected
-                </p>
+        {/* ── Bottom: Settings + Workspace card ── */}
+        <div className="relative shrink-0">
+          <div className="relative mx-5 h-px bg-gradient-to-r from-white/10 via-white/[0.06] to-transparent" />
+
+          {/* Settings link */}
+          <div className="px-3 py-2">
+            {(() => {
+              const active = isActive("/settings");
+              return (
+                <Link
+                  href="/settings"
+                  onClick={onClose}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    "group relative flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-3 text-[14px] outline-none transition-all duration-300 " +
+                    "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
+                    (active
+                      ? "bg-gradient-to-r from-indigo-500/[0.20] via-indigo-500/[0.07] to-transparent font-medium text-white ring-1 ring-inset ring-white/[0.07]"
+                      : "text-slate-400 hover:bg-white/[0.035] hover:text-slate-100")
+                  }
+                >
+                  <span
+                    className={
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset transition-all duration-300 " +
+                      (active
+                        ? "bg-indigo-500/25 text-indigo-100 ring-indigo-300/25 shadow-[0_0_18px_-2px_rgba(129,140,248,0.6)]"
+                        : "bg-white/[0.03] text-slate-500 ring-white/[0.06] group-hover:bg-white/[0.07] group-hover:text-slate-200 group-hover:ring-white/10")
+                    }
+                  >
+                    <Icon name="settings" className="h-[17px] w-[17px]" />
+                  </span>
+                  <span className="flex-1 truncate">Settings</span>
+                </Link>
+              );
+            })()}
+          </div>
+
+          {/* Workspace card */}
+          <div className="p-3">
+            <div className="rounded-xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-3 ring-1 ring-inset ring-white/[0.08]">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-400/10 text-teal-300 ring-1 ring-inset ring-teal-300/20">
+                  <Icon name="check" className="h-[17px] w-[17px]" />
+                </span>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="truncate text-[13px] font-medium text-slate-100">
+                    Production
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.9)]" />
+                    Connected
+                  </p>
+                </div>
+                <span className="text-[11px] text-slate-600">v2.4.0</span>
               </div>
-              <span className="text-[11px] text-slate-600">v2.4.0</span>
             </div>
           </div>
         </div>

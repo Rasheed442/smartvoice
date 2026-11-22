@@ -665,8 +665,8 @@ function ConfigureCapabilityModal({
   const { data: tenants = [] } = useTenants();
   const [selectedTenantId, setSelectedTenantId] = useState("");
   const [capability, setCapability] = useState("USSD");
-  const [shortcode, setShortcode] = useState("*384#");
-  const [notes, setNotes] = useState("");
+  const [enabled, setEnabled] = useState(true);
+  const [callbackSecretRef, setCallbackSecretRef] = useState("");
   const [successMsg, setSuccessMsg] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -724,11 +724,11 @@ function ConfigureCapabilityModal({
         operatorTenantId: operator.id,
         capability,
         payload: {
-          operatorCode: operator.operatorCode,
-          capability,
-          shortcode: shortcode.trim(),
-          notes: notes.trim()
-        }
+          enabled,
+          configuration: {
+            callbackSecretRef: callbackSecretRef.trim() || undefined,
+          },
+        },
       });
       setSuccessMsg(true);
       setTimeout(() => {
@@ -867,39 +867,52 @@ function ConfigureCapabilityModal({
                 </div>
               </div>
 
-              {/* USSD shortcode */}
-              {capability === "USSD" && (
-                <div>
-                  <label htmlFor="cap-shortcode" className={label}>
-                    USSD shortcode
-                  </label>
-                  <input
-                    id="cap-shortcode"
-                    type="text"
-                    value={shortcode}
-                    onChange={(e) => setShortcode(e.target.value)}
-                    placeholder="*384#"
-                    className={`${control} mt-1.5 w-full px-3.5 font-mono`}
-                    disabled={busy}
-                  />
-                </div>
-              )}
-
-              {/* Notes */}
+              {/* Enabled toggle */}
               <div>
-                <label htmlFor="cap-notes" className={`${label} flex items-baseline justify-between`}>
-                  Notes
+                <span className={label}>Status</span>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    onClick={() => setEnabled((v) => !v)}
+                    disabled={busy}
+                    className={
+                      "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 " +
+                      (enabled ? "bg-indigo-600" : "bg-slate-200 dark:bg-white/[0.1]")
+                    }
+                  >
+                    <span
+                      className={
+                        "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out " +
+                        (enabled ? "translate-x-5" : "translate-x-0")
+                      }
+                    />
+                  </button>
+                  <span className="text-sm text-slate-600 dark:text-slate-300">
+                    {enabled ? "Enabled" : "Disabled"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Callback secret ref */}
+              <div>
+                <label htmlFor="cap-secret" className={`${label} flex items-baseline justify-between`}>
+                  Callback Secret Reference
                   <span className="text-xs font-normal text-slate-400 dark:text-slate-500">Optional</span>
                 </label>
                 <input
-                  id="cap-notes"
+                  id="cap-secret"
                   type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Primary USSD gateway"
-                  className={`${control} mt-1.5 w-full px-3.5`}
+                  value={callbackSecretRef}
+                  onChange={(e) => setCallbackSecretRef(e.target.value)}
+                  placeholder="env:MY_SECRET or arn:aws:..."
+                  className={`${control} mt-1.5 w-full px-3.5 font-mono text-sm`}
                   disabled={busy}
                 />
+                <p className="mt-1.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  Reference to a secret for webhook callback verification (e.g. <code className="font-mono">env:VAR_NAME</code>).
+                </p>
               </div>
 
               {errorText && (
