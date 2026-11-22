@@ -977,7 +977,7 @@ export default function TenantsPage() {
               />
             </div>
 
-            {hasFilters && (
+            {/* {hasFilters && (
               <button
                 type="button"
                 onClick={reset}
@@ -986,7 +986,7 @@ export default function TenantsPage() {
                 <X className="h-3.5 w-3.5" />
                 Clear filters
               </button>
-            )}
+            )} */}
           </div>
         </section>
 

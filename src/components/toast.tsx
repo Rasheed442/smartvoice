@@ -60,12 +60,7 @@ const ICON_STYLES: Record<ToastVariant, string> = {
     "bg-indigo-50 text-indigo-600 ring-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-400 dark:ring-indigo-400/20",
 };
 
-const PROGRESS_STYLES: Record<ToastVariant, string> = {
-  success: "bg-teal-400 dark:bg-teal-500",
-  error: "bg-rose-400 dark:bg-rose-500",
-  warning: "bg-amber-400 dark:bg-amber-500",
-  info: "bg-indigo-400 dark:bg-indigo-500",
-};
+
 
 function ToastItem({
   toast,
@@ -123,24 +118,11 @@ function ToastItem({
       >
         <X className="h-3.5 w-3.5" />
       </button>
-
-      {/* Progress bar */}
-      <span
-        className={`absolute bottom-0 left-0 h-[2px] rounded-full ${PROGRESS_STYLES[variant]}`}
-        style={{ animation: `toast-progress ${duration}ms linear forwards` }}
-      />
-
-      <style>{`
-        @keyframes toast-progress {
-          from { width: 100%; }
-          to   { width: 0%; }
-        }
-      `}</style>
     </div>
   );
 }
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 
 function ToastContainer({
   toasts,
@@ -160,7 +142,7 @@ function ToastContainer({
   return createPortal(
     <div
       aria-label="Notifications"
-      className="pointer-events-none fixed bottom-5 right-5 z-[9999] flex flex-col items-end gap-2.5"
+      className="pointer-events-none fixed top-5 right-5 z-[9999] flex flex-col items-end gap-2.5"
     >
       {toasts.map((t) => (
         <div key={t.id} className="pointer-events-auto">
