@@ -9,6 +9,34 @@ export const ENDPOINTS = {
     base: "/tenants",
     byId: (id: string) => `/tenants/${id}`,
     status: (id: string) => `/tenants/${id}/status`,
+    operators: (tenantId: string) => `/tenants/${tenantId}/operators`,
+    subscribers: (tenantId: string) => `/tenants/${tenantId}/subscribers`,
+    subscriberById: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}`,
+    subscriberProfile: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/profile`,
+    subscriberMsisdns: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/msisdns`,
+    subscriberMsisdnPrimary: (tenantId: string, subscriberId: string, msisdnId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/msisdns/${msisdnId}/primary`,
+    subscriberMsisdnById: (tenantId: string, subscriberId: string, msisdnId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/msisdns/${msisdnId}`,
+    subscriberConsents: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/consents`,
+    subscriberOtpRequest: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/verification/otp`,
+    subscriberOtpVerify: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/verification/otp/verify`,
+    subscriberSuspend: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/suspend`,
+    subscriberReactivate: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/reactivate`,
+    subscriberDeactivate: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/deactivate`,
+    subscriberStatusHistory: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/status-history`,
+    subscriberSubscriptions: (tenantId: string, subscriberId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/subscriptions`,
   },
   operators: {
     base: "/operators",

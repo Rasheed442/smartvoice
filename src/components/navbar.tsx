@@ -100,7 +100,7 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
   const [notices, setNotices] = useState(INITIAL_NOTICES);
   const [unread, setUnread] = useState(true);
 
-  const [user] = useState<{ email?: string; name?: string } | null>(() => {
+  const [user] = useState<{ email?: string; name?: string; displayName?: string } | null>(() => {
     if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem("smartvoice_user");
@@ -112,7 +112,7 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
     return null;
   });
 
-  const displayName = user?.name || user?.email?.split("@")[0] || "Jane Doe";
+  const displayName = user?.displayName || user?.name || user?.email?.split("@")[0] || "Admin";
   const displayEmail = user?.email || "admin@smartvoice.com";
   const initials = displayName
     .split(" ")
@@ -168,7 +168,7 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
 
       <div className="ml-auto flex items-center gap-2">
         {/* Environment pill */}
-        <span className="hidden items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 md:flex dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300 dark:shadow-none">
+        <span className="hidden items-center gap-2 font-light rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 md:flex dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300 dark:shadow-none">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           Production
         </span>
@@ -182,9 +182,9 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
           <input
             ref={searchRef}
             type="search"
-            placeholder="Search tenants, operators…"
+            placeholder="Search Tenants, Operators…"
             aria-label="Search"
-            className="h-8 w-56 rounded-md border border-slate-200 bg-slate-50/80 pl-10 pr-14 text-sm text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-400 text-[15px] dark:text-slate-400 hover:border-slate-300 focus:w-80 focus:border-indigo-400 focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.12)] dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-indigo-500 dark:focus:bg-slate-900 [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-8 w-56 rounded-md border border-slate-200 bg-slate-50/80 pl-10 pr-14 text-sm text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-500 placeholder:text-[12px] dark:text-slate-400 hover:border-slate-300 focus:w-80 focus:border-indigo-400 focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.12)] dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-indigo-500 dark:focus:bg-slate-900 [&::-webkit-search-cancel-button]:appearance-none"
           />
           <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] leading-none text-slate-400 transition-opacity duration-200 group-focus-within:opacity-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
             ⌘K
@@ -235,9 +235,8 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
                     className="flex items-start gap-3 px-4 py-3 transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/40"
                   >
                     <span
-                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TONE_DOT[n.tone]} ${
-                        unread ? "" : "opacity-40"
-                      }`}
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TONE_DOT[n.tone]} ${unread ? "" : "opacity-40"
+                        }`}
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-slate-700 dark:text-slate-200">{n.title}</p>
@@ -279,11 +278,11 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
             className="flex items-center gap-2.5 rounded-xl border border-transparent py-1 pl-1 pr-2 transition-all duration-200 hover:border-slate-200 hover:bg-white hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:hover:border-slate-700 dark:hover:bg-slate-800/70"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-400 to-indigo-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] ring-1 ring-white/20 text-xs font-medium text-white">
-              JD
+              {initials}
             </span>
             <span className="hidden text-left leading-tight md:block">
-              <span className="block text-[13px] font-light text-slate-900 dark:text-white">Jane Doe</span>
-              <span className="block text-xs text-slate-400 dark:text-slate-500">Administrator</span>
+              <span className="block text-[13px] font-light text-slate-900 dark:text-white">{displayName}</span>
+              <span className="block text-xs text-slate-400 dark:text-slate-500">{displayEmail}</span>
             </span>
             <Icon
               name="chevron"
@@ -296,7 +295,7 @@ export function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
 
           <Panel open={profile.open} width="w-60">
             <div className="flex items-center gap-3 px-4 py-3.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-purple-500 text-sm font-medium text-white">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-400 to-indigo-600 text-sm font-medium text-white">
                 {initials}
               </span>
               <div className="min-w-0">

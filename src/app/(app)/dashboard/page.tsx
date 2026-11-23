@@ -81,7 +81,7 @@ const SERIES: Record<
   string,
   { added: number[]; bucketLabels: string[]; unit: string; n: number; step: number; tick: number }
 > = {
-  "7":  { added: [], bucketLabels: [], unit: "1D", n: 7,  step: 1, tick: 1 },
+  "7": { added: [], bucketLabels: [], unit: "1D", n: 7, step: 1, tick: 1 },
   "30": { added: [], bucketLabels: [], unit: "4D", n: 30, step: 1, tick: 5 },
   "90": { added: [], bucketLabels: [], unit: "2W", n: 45, step: 2, tick: 8 }
 };
@@ -186,7 +186,7 @@ function niceStep(range: number) {
 const fmtDate = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 const card =
-  "rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-18px_rgba(99,102,241,0.12)] " +
+  "rounded-md border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-18px_rgba(99,102,241,0.12)] " +
   "dark:border-white/[0.08] dark:bg-[#060A17]/90 dark:backdrop-blur-sm dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-white/[0.03]";
 
 const mono = "font-mono";
@@ -224,8 +224,8 @@ function EmptyState({
           <Icon name={icon} className="relative h-5 w-5" strokeWidth={1.7} />
         </span>
       </div>
-      <h4 className="text-[13px] font-medium text-slate-800 dark:text-slate-200">{title}</h4>
-      <p className="mt-1 max-w-xs text-[11px] font-light leading-relaxed text-slate-400 dark:text-slate-500">
+      <h4 className="text-[16px] font-light capitalize text-slate-800 dark:text-slate-200">{title}</h4>
+      <p className="mt-1 max-w-xl text-[14px] font-light leading-relaxed text-slate-400 dark:text-slate-500">
         {description}
       </p>
     </div>
@@ -331,10 +331,10 @@ function GrowthChart({ range }: { range: string }) {
     const labels = cfg.bucketLabels.length > 0
       ? pts.map((_, i) => cfg.bucketLabels[Math.min(i, cfg.bucketLabels.length - 1)])
       : pts.map((_, i) => {
-          const d = new Date();
-          d.setDate(d.getDate() - (cfg.n - 1 - i) * cfg.step);
-          return fmtDate(d);
-        });
+        const d = new Date();
+        d.setDate(d.getDate() - (cfg.n - 1 - i) * cfg.step);
+        return fmtDate(d);
+      });
 
     return { pts, ticks, x, y, xs, ys, line, area, base, labels };
   }, [cfg, hasData]);
@@ -353,7 +353,10 @@ function GrowthChart({ range }: { range: string }) {
         className="flex items-center justify-center rounded-xl bg-slate-50 dark:bg-white/[0.03]"
         style={{ aspectRatio: `${W} / ${H}` }}
       >
-        <p className={`text-[12px] text-slate-400 dark:text-slate-500 ${mono}`}>No data available for this range</p>
+        <div className="flex flex-col items-center gap-2">
+          <Icon name="wave" className="h-12 w-12 text-indigo-400 dark:text-slate-600" />
+          <p className={`text-[12px] text-slate-400 capitalize dark:text-slate-600 ${mono}`}>No data available for this range</p>
+        </div>
       </div>
     );
   }
@@ -741,7 +744,7 @@ export default function DashboardPage() {
           <div className={`sv-rise ${card} p-6 xl:col-span-8`} style={{ animationDelay: "280ms" }}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h3 className="text-[14px] font-light text-slate-600 dark:text-slate-500">Subscriber growth</h3>
+                <h3 className="text-[16px] font-light text-slate-600 dark:text-slate-500">Subscriber Growth</h3>
                 <div className="mt-1.5 flex items-center gap-2.5">
                   <span className="text-[30px] font-light leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">
                     {STATS[1].value.toFixed(1)}K
@@ -781,8 +784,8 @@ export default function DashboardPage() {
 
           <div className={`sv-rise ${card} p-6 xl:col-span-4`} style={{ animationDelay: "340ms" }}>
             <div className="mb-5">
-              <h3 className="text-[13px] font-light text-slate-400 dark:text-slate-500">Subscription status</h3>
-              <p className="mt-1.5 text-[20px] font-light text-slate-800 dark:text-white">Share by state</p>
+              <h3 className="text-[16px] font-light text-slate-400 dark:text-slate-500">Subscription status</h3>
+              <p className="mt-1.5 text-[14px] font-light text-slate-800 dark:text-white">Share by state</p>
             </div>
             <StatusDonut />
           </div>
@@ -796,8 +799,8 @@ export default function DashboardPage() {
         >
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-5">
             <div>
-              <h3 className="text-[14px] text-slate-900 dark:text-white">Operational health</h3>
-              <p className="mt-1 text-[11px] font-light text-slate-400 dark:text-slate-500">
+              <h3 className="text-[16px] text-slate-900 dark:text-white">Operational health</h3>
+              <p className="mt-1 text-[13px] font-light text-slate-400 dark:text-slate-500">
                 Connected services and gateways
               </p>
             </div>
@@ -838,7 +841,7 @@ export default function DashboardPage() {
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-[1.55fr_1fr]">
           <div className={`sv-rise ${card} overflow-hidden`} style={{ animationDelay: "560ms" }}>
             <div className="flex items-center justify-between px-6 py-4">
-              <h3 className="text-[14px] text-slate-900 dark:text-white">Top tenants</h3>
+              <h3 className="text-[16px] text-slate-900 dark:text-white">Top Tenants</h3>
               <button
                 type="button"
                 className="text-[11px] text-indigo-500 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 dark:text-indigo-400 dark:hover:text-indigo-300"
@@ -905,7 +908,7 @@ export default function DashboardPage() {
 
           <div className={`sv-rise ${card} p-6`} style={{ animationDelay: "620ms" }}>
             <div className="flex items-center justify-between">
-              <h3 className="text-[14px] text-slate-900 dark:text-white">Live activity</h3>
+              <h3 className="text-[16px] text-slate-900 dark:text-white">Live Activity</h3>
               <button
                 type="button"
                 className="text-[11px] text-indigo-500 transition-colors hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 dark:text-indigo-400 dark:hover:text-indigo-300"
