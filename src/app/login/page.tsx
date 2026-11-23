@@ -358,7 +358,7 @@ export default function LoginPage() {
                   "hover:-translate-y-px hover:shadow-[0_14px_28px_-12px_rgba(79,70,229,0.8)] active:translate-y-0 active:scale-[0.99] " +
                   "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 " +
                   "disabled:cursor-not-allowed disabled:hover:translate-y-0 " +
-                  (status === "success" ? "bg-teal-500" : "bg-indigo-600 hover:bg-indigo-500")
+                  (status === "success" ? "bg-indigo-600 hover:bg-indigo-500" : "bg-indigo-600 hover:bg-indigo-500")
                 }
               >
                 {status === "loading" && (
