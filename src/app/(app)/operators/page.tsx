@@ -3,10 +3,12 @@
 import { Icon, type IconName } from "@/components/Icon";
 import {
   Check,
+  CheckCircle2,
   ChevronDown,
   Download,
   Eye,
   Hash,
+  Loader2,
   MessageSquare,
   MoreHorizontal,
   Phone,
@@ -17,9 +19,16 @@ import {
   Wallet,
   X
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useCreateOperator, useOperators, useConfigureOperatorCapability } from "@/hooks/use-operators";
+import {
+  useCreateOperator,
+  useOperators,
+  useConfigureOperatorCapability,
+  useTenantOperators,
+  useTenantOperatorCapabilities,
+  useAssignOperatorToTenant
+} from "@/hooks/use-operators";
 import { useTenants } from "@/hooks/use-tenants";
 import type { Operator } from "@/types/operator";
 
@@ -219,10 +228,12 @@ function EmptyOperatorsIllustration({ isSearch = false }: { isSearch?: boolean }
 
 function RowMenu({
   operator,
-  onConfigureCapability
+  onConfigureCapability,
+  onViewDetails
 }: {
   operator: Operator;
   onConfigureCapability: (op: Operator) => void;
+  onViewDetails: (op: Operator) => void;
 }) {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -283,7 +294,10 @@ function RowMenu({
             <button
               role="menuitem"
               type="button"
-              onClick={close}
+              onClick={() => {
+                close();
+                onViewDetails(operator);
+              }}
               className={`${item} text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.04] dark:hover:text-white`}
             >
               <Eye className="h-4 w-4" />
@@ -666,12 +680,29 @@ function ConfigureCapabilityModal({
   const [selectedTenantId, setSelectedTenantId] = useState("");
   const [capability, setCapability] = useState("USSD");
   const [enabled, setEnabled] = useState(true);
-  const [callbackSecretRef, setCallbackSecretRef] = useState("");
+  const [callbackSecretRef, setCallbackSecretRef] = useState("env:Available247?");
   const [successMsg, setSuccessMsg] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  const cleanTenantId = selectedTenantId.trim() || tenants[0]?.id || "";
+  const selectedTenant = tenants.find((t) => t.id === cleanTenantId) || tenants[0];
+
+  // Live lookup of tenant-operator assignment
+  const {
+    data: tenantOperators = [],
+    isLoading: checkingAssignment,
+    refetch: refetchTenantOperators
+  } = useTenantOperators(cleanTenantId);
+
+  const assignMutation = useAssignOperatorToTenant();
   const configureMutation = useConfigureOperatorCapability();
-  const busy = configureMutation.isPending || successMsg;
+
+  const assigned = useMemo(
+    () => tenantOperators.find((to) => to.operatorId === operator.id),
+    [tenantOperators, operator.id]
+  );
+
+  const busy = configureMutation.isPending || assignMutation.isPending || successMsg;
 
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -680,24 +711,22 @@ function ConfigureCapabilityModal({
     [tenants]
   );
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setValidationError(null);
     setSuccessMsg(false);
     configureMutation.reset();
+    assignMutation.reset();
     onClose();
-  };
+  }, [configureMutation, assignMutation, onClose]);
 
   // Escape closes the modal; page scroll is locked while it is open; first field gets focus.
-  const closeRef = useRef(handleClose);
-  closeRef.current = handleClose;
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeRef.current();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [handleClose]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -708,9 +737,35 @@ function ConfigureCapabilityModal({
     };
   }, []);
 
+  const handleAssignNow = async () => {
+    if (!cleanTenantId) {
+      setValidationError("Choose the tenant first.");
+      return;
+    }
+    setValidationError(null);
+    try {
+      await assignMutation.mutateAsync({
+        tenantId: cleanTenantId,
+        payload: {
+          operatorId: operator.id,
+          configuration: {
+            whatsappProvider: "TWILIO",
+            whatsappTwilio: {
+              mode: "SANDBOX",
+              from: "whatsapp:+14155238886",
+              authTokenSecretRef: "env:7d398c133454d20ce8a7ef2496a30af2",
+            },
+          },
+        },
+      });
+      refetchTenantOperators();
+    } catch (err: unknown) {
+      setValidationError(err instanceof Error ? err.message : "Failed to assign operator to tenant.");
+    }
+  };
+
   const handleConfigure = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanTenantId = selectedTenantId.trim();
 
     if (!cleanTenantId) {
       setValidationError("Choose the tenant this applies to.");
@@ -719,9 +774,32 @@ function ConfigureCapabilityModal({
 
     setValidationError(null);
     try {
+      let tenantOpId = assigned?.id;
+
+      // If not yet assigned, automatically assign to tenant first!
+      if (!tenantOpId) {
+        const newAssignment = await assignMutation.mutateAsync({
+          tenantId: cleanTenantId,
+          payload: {
+            operatorId: operator.id,
+            configuration: {
+              whatsappProvider: "TWILIO",
+              whatsappTwilio: {
+                mode: "SANDBOX",
+                from: "whatsapp:+14155238886",
+                authTokenSecretRef: "env:7d398c133454d20ce8a7ef2496a30af2",
+              },
+            },
+          },
+        });
+        tenantOpId = newAssignment.id;
+        refetchTenantOperators();
+      }
+
+      // Configure capability using the valid assignment ID (tenantOperatorId)
       await configureMutation.mutateAsync({
         tenantId: cleanTenantId,
-        operatorTenantId: operator.id,
+        operatorTenantId: tenantOpId,
         capability,
         payload: {
           enabled,
@@ -734,8 +812,8 @@ function ConfigureCapabilityModal({
       setTimeout(() => {
         handleClose();
       }, 1200);
-    } catch {
-      // Handled by configureMutation.error
+    } catch (err: unknown) {
+      setValidationError(err instanceof Error ? err.message : "Couldn’t save the configuration. Try again.");
     }
   };
 
@@ -776,10 +854,10 @@ function ConfigureCapabilityModal({
               <Settings2 className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <h3 id="configure-cap-title" className="text-base font-light text-slate-900 dark:text-white">
+              <h3 id="configure-cap-title" className="text-[18px] font-light text-slate-900 dark:text-white">
                 Configure Capability
               </h3>
-              <p className="mt-1 text-[13px] font-light leading-6 text-slate-500">
+              <p className=" text-[13px] font-light leading-6 text-slate-500">
                 Set up a service for{" "}
                 <span className="font-light text-indigo-400">{operator.name}</span>{" "}
                 <span className={codeChip}>{operator.operatorCode}</span>
@@ -806,7 +884,7 @@ function ConfigureCapabilityModal({
                   {tenants.length > 0 ? (
                     <TenantSelect
                       id="cap-tenant"
-                      value={selectedTenantId}
+                      value={cleanTenantId}
                       onChange={setSelectedTenantId}
                       options={tenantOptions}
                       searchable={tenants.length > 6}
@@ -816,7 +894,7 @@ function ConfigureCapabilityModal({
                     <input
                       id="cap-tenant"
                       type="text"
-                      value={selectedTenantId}
+                      value={cleanTenantId}
                       onChange={(e) => setSelectedTenantId(e.target.value)}
                       placeholder="Paste the tenant ID"
                       className={`${control} w-full px-3.5 font-mono`}
@@ -824,9 +902,43 @@ function ConfigureCapabilityModal({
                     />
                   )}
                 </div>
-                <p className="mt-1.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                  The tenant that will use this capability on {operator.name}.
-                </p>
+
+                {/* Tenant-Operator Assignment Status Feedback */}
+                {cleanTenantId && (
+                  <div className="mt-2.5">
+                    {checkingAssignment ? (
+                      <div className="flex items-center gap-2 text-xs text-slate-400">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Checking tenant-operator assignment…</span>
+                      </div>
+                    ) : assigned ? (
+                      <div className="flex items-center gap-1.5  p-2 text-xs text-teal-600 dark:text-teal-300">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-teal-500" />
+                        <span>
+                          Assigned to <strong>{selectedTenant?.name}</strong> (Assignment ID:{" "}
+                          <code className="font-mono text-[11px]">{assigned.id.slice(0, 8)}…</code>)
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-amber-200/80 bg-amber-50/80 p-2.5 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Not yet assigned to {"this tenant"}.</span>
+                          <button
+                            type="button"
+                            onClick={handleAssignNow}
+                            disabled={busy}
+                            className="shrink-0 rounded bg-amber-600 px-2 py-1 text-[11px] font-light text-white hover:bg-amber-500 disabled:opacity-50"
+                          >
+                            {assignMutation.isPending ? "Assigning…" : "Assign to Tenant"}
+                          </button>
+                        </div>
+                        <p className="mt-1 text-[11px] text-amber-600 font-light dark:text-amber-400">
+                          Saving capability will also automatically create the assignment.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Capability */}
@@ -961,6 +1073,315 @@ function ConfigureCapabilityModal({
   );
 }
 
+/* ────────────────────────────── Operator Details Modal ────────────────────────────── */
+
+function OperatorDetailsModal({
+  operator,
+  onClose,
+  onConfigureCapability
+}: {
+  operator: Operator;
+  onClose: () => void;
+  onConfigureCapability: (op: Operator) => void;
+}) {
+  const { data: tenants = [] } = useTenants();
+  const [selectedTenantId, setSelectedTenantId] = useState("");
+  const cleanTenantId = selectedTenantId.trim() || tenants[0]?.id || "";
+  const selectedTenant = tenants.find((t) => t.id === cleanTenantId) || tenants[0];
+
+  const { data: tenantOperators = [], isLoading: loadingAssignment } = useTenantOperators(cleanTenantId);
+  const assignment = useMemo(
+    () => tenantOperators.find((to) => to.operatorId === operator.id),
+    [tenantOperators, operator.id]
+  );
+
+  const { data: capabilities = [], isLoading: loadingCapabilities } = useTenantOperatorCapabilities(
+    cleanTenantId,
+    assignment?.id
+  );
+
+  const tenantOptions = useMemo<SelectOption[]>(
+    () => tenants.map((t) => ({ value: t.id, label: t.name, badge: t.tenantCode })),
+    [tenants]
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  const fmtDateTime = (dStr: string) => {
+    try {
+      const d = new Date(dStr);
+      if (isNaN(d.getTime())) return dStr;
+      return d.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    } catch {
+      return dStr;
+    }
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm">
+      <style>{`
+        @keyframes sv-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+        .sv-pop { animation: sv-pop .16s cubic-bezier(.22,1,.36,1); }
+        @media (prefers-reduced-motion: reduce) { .sv-pop { animation: none; } }
+      `}</style>
+
+      <div
+        className="flex min-h-full items-center justify-center p-4"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="operator-details-title"
+          className="sv-pop relative w-full max-w-2xl rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#060A17] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
+        >
+          {/* Header */}
+          <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5 dark:border-white/[0.06]">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-600/10 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/20">
+                <Eye className="h-5 w-5" />
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="operator-details-title" className="text-base font-medium text-slate-900 dark:text-white">
+                    {operator.name}
+                  </h3>
+                  <StatusPill status={operator.status} />
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span className={codeChip}>{operator.operatorCode}</span>
+                  <span className={`rounded bg-slate-100 px-2 py-0.5 text-[11px] dark:bg-white/[0.05] ${mono}`}>
+                    {operator.countryCode}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="-mr-2 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="max-h-[70vh] space-y-5 overflow-y-auto px-6 py-5 text-xs">
+            {/* Core Identity */}
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-white/[0.06] dark:bg-white/[0.015]">
+              <h4 className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Operator Identity & Metadata
+              </h4>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <span className="text-slate-400">Operator ID</span>
+                  <p className={`mt-0.5 break-all text-slate-800 dark:text-slate-200 ${mono}`}>{operator.id}</p>
+                </div>
+                <div>
+                  <span className="text-slate-400">Operator Code</span>
+                  <p className={`mt-0.5 text-slate-800 dark:text-slate-200 ${mono}`}>{operator.operatorCode}</p>
+                </div>
+                <div>
+                  <span className="text-slate-400">Country Code</span>
+                  <p className={`mt-0.5 text-slate-800 dark:text-slate-200 ${mono}`}>{operator.countryCode}</p>
+                </div>
+                <div>
+                  <span className="text-slate-400">Status</span>
+                  <p className="mt-0.5 text-slate-800 dark:text-slate-200">{operator.status}</p>
+                </div>
+                <div>
+                  <span className="text-slate-400">Created At</span>
+                  <p className="mt-0.5 text-slate-700 dark:text-slate-300">{fmtDateTime(operator.createdAt)}</p>
+                </div>
+                <div>
+                  <span className="text-slate-400">Last Updated</span>
+                  <p className="mt-0.5 text-slate-700 dark:text-slate-300">{fmtDateTime(operator.updatedAt)}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Tenant Assignment & Capabilities */}
+            <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/[0.06] dark:bg-white/[0.01]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Tenant Assignment & Capabilities
+                  </h4>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Inspect how this operator is bound and configured for a tenant.
+                  </p>
+                </div>
+                {tenants.length > 0 && (
+                  <div className="w-full sm:w-64">
+                    <TenantSelect
+                      id="details-tenant"
+                      value={cleanTenantId}
+                      onChange={setSelectedTenantId}
+                      options={tenantOptions}
+                      searchable={tenants.length > 6}
+                      disabled={false}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {!cleanTenantId ? (
+                <p className="mt-4 text-slate-400">No tenants available to inspect.</p>
+              ) : loadingAssignment ? (
+                <div className="mt-4 flex items-center gap-2 text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                  <span>Loading tenant assignment…</span>
+                </div>
+              ) : !assignment ? (
+                <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-center dark:border-white/[0.08]">
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {operator.name} is not assigned to{" "}
+                    <span className="font-medium">{selectedTenant?.name || "this tenant"}</span> yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onConfigureCapability(operator);
+                    }}
+                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-500"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    Assign & Configure Capability
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {/* Assignment Details */}
+                  <div className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50/80 p-3 sm:grid-cols-3 dark:bg-white/[0.02]">
+                    <div>
+                      <span className="text-[11px] text-slate-400">Assignment ID</span>
+                      <p className={`mt-0.5 truncate text-slate-700 dark:text-slate-300 ${mono}`} title={assignment.id}>
+                        {assignment.id}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-400">Assignment Status</span>
+                      <p className="mt-0.5 font-medium text-teal-600 dark:text-teal-400">{assignment.status}</p>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-400">Assigned At</span>
+                      <p className="mt-0.5 text-slate-700 dark:text-slate-300">{fmtDateTime(assignment.createdAt)}</p>
+                    </div>
+                  </div>
+
+                  {/* Integration Configuration */}
+                  {assignment.configuration && Object.keys(assignment.configuration).length > 0 && (
+                    <div>
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        Integration Configuration
+                      </span>
+                      <pre className={`mt-1.5 overflow-x-auto rounded-lg bg-slate-900 p-3 text-[11px] text-slate-200 dark:bg-black/50 ${mono}`}>
+                        {JSON.stringify(assignment.configuration, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+
+                  {/* Configured Capabilities */}
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        Configured Capabilities
+                      </span>
+                      {loadingCapabilities && <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" />}
+                    </div>
+                    {!loadingCapabilities && capabilities.length === 0 ? (
+                      <p className="mt-2 text-[11px] text-slate-400">
+                        No capabilities configured yet for this assignment.
+                      </p>
+                    ) : (
+                      <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {capabilities.map((cap) => (
+                          <div
+                            key={cap.id}
+                            className="rounded-lg border border-slate-200/80 p-3 dark:border-white/[0.06] dark:bg-white/[0.015]"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className={`font-medium text-slate-800 dark:text-slate-200 ${mono}`}>
+                                {cap.capabilityCode}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  cap.enabled
+                                    ? "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
+                                    : "bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400"
+                                }`}
+                              >
+                                {cap.enabled ? "Enabled" : "Disabled"}
+                              </span>
+                            </div>
+                            {cap.configuration && Object.keys(cap.configuration).length > 0 && (
+                              <pre className={`mt-2 overflow-x-auto rounded bg-slate-50 p-2 text-[10px] text-slate-600 dark:bg-black/30 dark:text-slate-400 ${mono}`}>
+                                {JSON.stringify(cap.configuration, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-end gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50/70 px-6 py-4 dark:border-white/[0.06] dark:bg-white/[0.02]">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onConfigureCapability(operator);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              Configure Capability
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* ────────────────────────────── Main Page ────────────────────────────── */
 
 export default function OperatorHubPage() {
@@ -969,6 +1390,7 @@ export default function OperatorHubPage() {
   const [page, setPage] = useState(1);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [activeCapabilityOp, setActiveCapabilityOp] = useState<Operator | null>(null);
+  const [viewingDetailsOp, setViewingDetailsOp] = useState<Operator | null>(null);
 
   // TanStack Query for Operators
   const { data: operators = [], isLoading, isError, error, refetch, isFetching } = useOperators();
@@ -1074,10 +1496,10 @@ export default function OperatorHubPage() {
             <button
               type="button"
               onClick={() => setAddModalOpen(true)}
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-400 active:scale-[0.99]"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-4 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-400 active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" />
-              Add new operator
+              Add New Operator
             </button>
           </div>
         </header>
@@ -1281,6 +1703,7 @@ export default function OperatorHubPage() {
                             <RowMenu
                               operator={o}
                               onConfigureCapability={setActiveCapabilityOp}
+                              onViewDetails={setViewingDetailsOp}
                             />
                           </div>
                         </td>
@@ -1385,6 +1808,13 @@ export default function OperatorHubPage() {
         <ConfigureCapabilityModal
           operator={activeCapabilityOp}
           onClose={() => setActiveCapabilityOp(null)}
+        />
+      )}
+      {viewingDetailsOp && (
+        <OperatorDetailsModal
+          operator={viewingDetailsOp}
+          onClose={() => setViewingDetailsOp(null)}
+          onConfigureCapability={setActiveCapabilityOp}
         />
       )}
     </div>

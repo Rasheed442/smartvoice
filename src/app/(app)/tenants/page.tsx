@@ -1,11 +1,12 @@
 "use client";
 
 import { Icon } from "@/components/Icon";
-import { Check, ChevronDown, Plus, RefreshCw, X } from "lucide-react";
+import { Check, ChevronDown, Layers, Plus, RefreshCw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useCreateTenant, useTenants, useUpdateTenant, useUpdateTenantStatus } from "@/hooks/use-tenants";
 import { useToast } from "@/components/toast";
+import { TenantOperatorsModal } from "@/components/tenant-operators-modal";
 import type { Tenant } from "@/types/tenant";
 
 /* ────────────────────────────── Styles & Config ────────────────────────────── */
@@ -48,7 +49,7 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span
       className={
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-light ring-1 ring-inset " +
+        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-light ring-1 ring-inset " +
         (active
           ? "bg-teal-50 text-teal-700 ring-teal-600/15 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-400/20"
           : suspended
@@ -164,10 +165,12 @@ function RowMenu({
   tenant,
   onEdit,
   onToggleStatus,
+  onManageOperators,
 }: {
   tenant: Tenant;
   onEdit: (tenant: Tenant) => void;
   onToggleStatus: (tenant: Tenant) => void;
+  onManageOperators: (tenant: Tenant) => void;
 }) {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -217,8 +220,8 @@ function RowMenu({
         aria-expanded={open}
         aria-label={`Actions for ${tenant.name}`}
         className={
-          "flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-slate-400 transition-all duration-200 " +
-          "hover:border-slate-200 hover:bg-white hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 " +
+          "flex h-8 w-8 items-center justify-center rounded-md border border-indigo-300 cursor-pointer text-slate-400 transition-all duration-200 " +
+          "hover:border-slate-200 hover:bg-white  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 " +
           "dark:hover:border-white/[0.08] dark:hover:bg-white/[0.04] dark:hover:text-slate-200 " +
           (open ? "border-slate-200 bg-white text-slate-700 dark:border-white/[0.08] dark:bg-white/[0.05]" : "")
         }
@@ -234,6 +237,19 @@ function RowMenu({
             style={{ position: "fixed", top: pos.top, right: pos.right }}
             className="tn-pop z-50 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_20px_40px_-12px_rgba(15,23,42,0.3)] dark:border-white/[0.08] dark:bg-[#060A17]"
           >
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                onManageOperators(tenant);
+                setPos(null);
+              }}
+              className={`${item} text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.04] dark:hover:text-white`}
+            >
+              <Layers className="h-4 w-4 text-indigo-500" />
+              Manage operators
+            </button>
+            <div className="my-1 h-px bg-slate-100 dark:bg-white/[0.06]" />
             <button
               role="menuitem"
               type="button"
@@ -853,6 +869,7 @@ export default function TenantsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [statusTenant, setStatusTenant] = useState<Tenant | null>(null);
+  const [operatorsTenant, setOperatorsTenant] = useState<Tenant | null>(null);
 
   // TanStack Query consumer
   const { data: tenants = [], isLoading, isError, error, refetch, isFetching } = useTenants();
@@ -1074,16 +1091,26 @@ export default function TenantsPage() {
                           {fmtDate(t.createdAt)}
                         </td>
 
-                        <td className="whitespace-nowrap px-5 py-4 text-[13px] text-slate-400 dark:text-slate-500">
+                        <td className="whitespace-nowrap px-5 py-4 text-[13px] text-slate-500 dark:text-slate-500">
                           {fmtDate(t.updatedAt)}
                         </td>
 
                         <td className="px-5 py-4 text-right">
-                          <div className="inline-flex justify-end">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setOperatorsTenant(t)}
+                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-indigo-300 bg-white px-2.5 text-[14px] font-light text-slate-700 hover:bg-slate-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+                              title="Manage assigned operators & capabilities"
+                            >
+                              <Layers className="h-3.5 w-3.5 text-indigo-500" />
+                              Operators
+                            </button>
                             <RowMenu
                               tenant={t}
                               onEdit={(tenant) => setEditingTenant(tenant)}
                               onToggleStatus={(tenant) => setStatusTenant(tenant)}
+                              onManageOperators={(tenant) => setOperatorsTenant(tenant)}
                             />
                           </div>
                         </td>
@@ -1171,6 +1198,14 @@ export default function TenantsPage() {
         <ToggleStatusModal
           tenant={statusTenant}
           onClose={() => setStatusTenant(null)}
+        />
+      )}
+
+      {/* Modal for managing tenant operators and capabilities */}
+      {operatorsTenant && (
+        <TenantOperatorsModal
+          tenant={operatorsTenant}
+          onClose={() => setOperatorsTenant(null)}
         />
       )}
     </div>

@@ -10,6 +10,14 @@ export const ENDPOINTS = {
     byId: (id: string) => `/tenants/${id}`,
     status: (id: string) => `/tenants/${id}/status`,
     operators: (tenantId: string) => `/tenants/${tenantId}/operators`,
+    operatorCapabilities: (tenantId: string, tenantOperatorId: string) =>
+      `/tenants/${tenantId}/operators/${tenantOperatorId}/capabilities`,
+    operatorCapability: (tenantId: string, tenantOperatorId: string, capability: string = "USSD") =>
+      `/tenants/${tenantId}/operators/${tenantOperatorId}/capabilities/${capability}`,
+    operatorProducts: (tenantId: string, tenantOperatorId: string) =>
+      `/tenants/${tenantId}/operators/${tenantOperatorId}/products`,
+    operatorAvailableProducts: (tenantId: string, operatorId: string) =>
+      `/tenants/${tenantId}/operators/${operatorId}/products/available`,
     subscribers: (tenantId: string) => `/tenants/${tenantId}/subscribers`,
     subscriberById: (tenantId: string, subscriberId: string) =>
       `/tenants/${tenantId}/subscribers/${subscriberId}`,
@@ -43,5 +51,10 @@ export const ENDPOINTS = {
     byId: (id: string) => `/operators/${id}`,
     capability: (tenantId: string, operatorTenantId: string, capability: string = "USSD") =>
       `/tenants/${tenantId}/operators/${operatorTenantId}/capabilities/${capability}`,
+  },
+  products: {
+    base: "/products",
+    capabilityRequirements: (productId: string) =>
+      `/products/${productId}/capability-requirements`,
   },
 } as const;
