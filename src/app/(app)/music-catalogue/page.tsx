@@ -586,10 +586,10 @@ function SegmentedTabs<T extends string>({ tabs, value, onChange }: { tabs: { id
   }, [measure]);
 
   return (
-    <div role="tablist" aria-label="Music catalogue sections" className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-slate-100/80 p-1 [scrollbar-width:none] dark:bg-white/[0.05]">
+    <div role="tablist" aria-label="Music catalogue sections" className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1 [scrollbar-width:none] dark:bg-white/[0.05]">
       <span
         aria-hidden="true"
-        className="absolute bottom-1 top-1 rounded-xl bg-gradient-to-b from-violet-500 to-violet-600 shadow-[0_6px_16px_-6px_rgba(124,58,237,0.7)] transition-all duration-500 ease-[cubic-bezier(.22,1,.36,1)]"
+        className="absolute bottom-1 top-1 rounded-md bg-gradient-to-b from-violet-500 to-violet-600 shadow-[0_6px_16px_-6px_rgba(124,58,237,0.7)] transition-all duration-500 ease-[cubic-bezier(.22,1,.36,1)]"
         style={{ left: pill.left, width: pill.width, opacity: pill.ready ? 1 : 0 }}
       />
       {tabs.map(({ id, label, count, icon: Icon }) => {
@@ -604,7 +604,7 @@ function SegmentedTabs<T extends string>({ tabs, value, onChange }: { tabs: { id
             type="button"
             aria-selected={on}
             onClick={() => onChange(id)}
-            className={`relative z-10 inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-4 text-[13px] font-medium transition-colors duration-300 ${focusRing} ${on ? "text-white" : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"}`}
+            className={`relative cursor-pointer z-10 inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-4 text-[13px] font-light transition-colors duration-300 ${focusRing} ${on ? "text-white" : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"}`}
           >
             <Icon className="h-4 w-4" />
             {label}
@@ -919,11 +919,11 @@ function TrackTable({
       <table className="w-full min-w-[920px] border-collapse text-left">
         <thead className="bg-slate-50/70 dark:bg-white/[0.02]">
           <tr className="border-b border-slate-100 dark:border-white/[0.06]">
-            {selectable && (
+            {/* {selectable && (
               <th className="w-10 py-3 pl-5 pr-1">
                 <input type="checkbox" aria-label="Select all tracks on this page" checked={allSelected} onChange={(e) => onSelectAll?.(e.target.checked)} className="h-4 w-4 cursor-pointer accent-violet-600" />
               </th>
-            )}
+            )} */}
             <th className={`${th} ${selectable ? "" : "pl-5"}`}>Track</th>
             <th className={th}>Style</th>
             <th className={th}>BPM</th>
@@ -949,11 +949,11 @@ function TrackTable({
                 className={`mc-rise group cursor-pointer transition-colors ${current ? "bg-violet-50/60 dark:bg-violet-500/[0.07]" : "hover:bg-slate-50/70 dark:hover:bg-white/[0.03]"}`}
                 style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}
               >
-                {selectable && (
+                {/* {selectable && (
                   <td className="py-3 pl-5 pr-1" onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" aria-label={`Select ${t.code}`} checked={selected!.has(t.id)} onChange={() => onSelect?.(t.id)} className="h-4 w-4 cursor-pointer accent-violet-600" />
                   </td>
-                )}
+                )} */}
                 <td className={`px-3 py-3 ${selectable ? "" : "pl-5"}`}>
                   <div className="flex items-center gap-3">
                     <button
@@ -1623,7 +1623,7 @@ export default function MusicCataloguePage() {
               <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-tight text-[#12111F] sm:text-[38px] dark:text-white">
                 Music <span className="bg-gradient-to-r from-violet-600 via-violet-500 to-fuchsia-500 bg-clip-text text-transparent">Catalogue</span>
               </h1>
-              <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-slate-500 dark:text-slate-400">Manage instrumental tracks, music styles, preparation and commercial licensing for personalised audio composition.</p>
+              <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed font-light text-slate-400 dark:text-slate-400">Manage instrumental tracks, music styles, preparation and commercial licensing for personalised audio composition.</p>
             </div>
             <button type="button" onClick={() => setUploadOpen(true)} className={`${btnPrimary} group h-11 px-5`}>
               <UploadCloud className="h-4 w-4 transition-transform duration-300 group-hover:-translate-y-0.5" />
@@ -1658,7 +1658,7 @@ export default function MusicCataloguePage() {
                 <div className={`${panel} p-5 sm:p-6`}>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-[15px] font-semibold">Catalogue growth</h2>
+                      <h2 className="text-[17px] font-medium">Catalogue growth</h2>
                       <p className="mt-0.5 text-[12px] text-slate-400">Total tracks over time</p>
                     </div>
                     <div role="radiogroup" aria-label="Date range" className="flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-white/[0.05]">
@@ -1671,8 +1671,8 @@ export default function MusicCataloguePage() {
                 </div>
 
                 <div className={`${panel} p-5 sm:p-6`}>
-                  <h2 className="text-[15px] font-semibold">Preparation status</h2>
-                  <p className="mt-0.5 text-[12px] text-slate-400">Hover a status to focus it</p>
+                  <h2 className="text-[17px] font-medium">Preparation status</h2>
+                  <p className="mt-0.5 text-[13px] text-slate-400">Hover a status to focus it</p>
                   <div className="mt-5"><PrepDonut counts={counts} total={total} /></div>
                 </div>
               </section>
