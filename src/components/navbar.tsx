@@ -15,6 +15,7 @@ const ROUTES: Record<string, [string, string]> = {
   "/subscribers": ["Operations", "Subscribers"],
   "/subscriptions": ["Operations", "Subscriptions"],
   "/audit-logs": ["Monitoring", "Audit logs"],
+  "/music-catalogue": ["Media", "Music Catalogue"],
   "/calls": ["Operations", "Calls"],
   "/settings": ["Account", "Settings"]
 };

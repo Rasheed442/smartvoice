@@ -41,6 +41,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Media",
     items: [
+      { label: "Music Catalogue", href: "/music-catalogue", icon: "catalogue" },
       { label: "Media Jobs",    href: "/media-jobs",    icon: "wave",     soon: true },
       { label: "Provisioning",  href: "/provisioning",  icon: "download", soon: true },
     ],
