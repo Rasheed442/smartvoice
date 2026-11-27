@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -49,6 +50,24 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/components/toast";
+import { NewTrackInput, UploadTrackPage } from "@/components/UploadTrackPage";
+import {
+  useActivateMusicTrack,
+  useCreateMusicStyle,
+  useDeactivateMusicTrack,
+  useMusicCatalogueSummary,
+  useMusicStyles,
+  useMusicTracks,
+  usePrepareMusicTrack,
+  useRevokeMusicTrackLicence,
+  useSetMusicStyleActive,
+  useUpdateMusicStyle,
+  useUpdateMusicTrackLicence,
+  useUpdateMusicTrackMetadata,
+  useUploadMusicTrack,
+  useVerifyMusicTrackLicence,
+} from "@/hooks/use-music-catalogue";
+import type { MusicStyleApi, MusicTrackApi } from "@/types/music-catalogue";
 
 /* ────────────────────────────── Types ────────────────────────────── */
 
@@ -64,6 +83,7 @@ interface MusicStyle {
   code: string;
   description: string;
   active: boolean;
+  displayOrder: number;
   createdAt: string;
   from: string;
   to: string;
@@ -87,6 +107,7 @@ interface Track {
   commercialUse: boolean;
   active: boolean;
   durationSec: number;
+  audioUrl: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -103,53 +124,34 @@ interface MenuItem {
 
 const STYLE_ICONS = { m1: Music, m2: Music2, m3: Music3, m4: Music4, wave: AudioLines, disc: Disc3 };
 
-const BASE_STYLES: MusicStyle[] = [
-  { id: "afrobeats", name: "Afrobeats", code: "AFROBEATS", description: "Vibrant, rhythmic African energy with modern appeal.", active: true, createdAt: "2026-11-24T22:42:00Z", from: "#8B5CF6", to: "#5B4CE6", icon: "m2" },
-  { id: "amapiano", name: "Amapiano", code: "AMAPIANO", description: "South African house with signature log drums.", active: true, createdAt: "2026-11-24T22:55:00Z", from: "#D946EF", to: "#7C3AED", icon: "disc" },
-  { id: "gospel", name: "Gospel", code: "GOSPEL", description: "Contemporary and traditional gospel instrumentals.", active: true, createdAt: "2026-11-25T09:14:00Z", from: "#6366F1", to: "#2563EB", icon: "m3" },
-  { id: "hiphop", name: "Hip Hop", code: "HIPHOP", description: "Modern hip hop beats and instrumentals.", active: true, createdAt: "2026-11-25T10:03:00Z", from: "#475A85", to: "#1B2540", icon: "m4" },
-  { id: "jazz", name: "Jazz", code: "JAZZ", description: "Smooth and expressive instrumental compositions.", active: true, createdAt: "2026-11-25T11:20:00Z", from: "#F59E0B", to: "#EA580C", icon: "wave" },
-  { id: "ambient", name: "Ambient", code: "AMBIENT", description: "Calm, atmospheric and relaxing instrumentals.", active: false, createdAt: "2026-11-26T08:30:00Z", from: "#06B6D4", to: "#3B82F6", icon: "m1" },
+const STYLE_PALETTES: [string, string][] = [
+  ["#8B5CF6", "#5B4CE6"],
+  ["#D946EF", "#7C3AED"],
+  ["#6366F1", "#2563EB"],
+  ["#475A85", "#1B2540"],
+  ["#F59E0B", "#EA580C"],
+  ["#06B6D4", "#3B82F6"],
+  ["#EC4899", "#8B5CF6"],
+  ["#14B8A6", "#3B82F6"],
+  ["#F97316", "#EC4899"],
+  ["#84CC16", "#14B8A6"],
 ];
 
-const KEYS = ["C Minor", "C Major", "A Minor", "F Major", "D Major", "G Minor", "E Minor", "B♭ Major"];
-const BPMS = [110, 105, 98, 112, 75, 92, 120, 100];
-const LICENCE_TYPES = ["Royalty Free", "Licensed", "Creative Commons"];
+const formatMusicalKey = (k: string) =>
+  k.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
-function buildTracks(): Track[] {
-  const counters: Record<string, number> = {};
-  const base = Date.parse("2026-11-27T00:24:00Z");
-  return Array.from({ length: 96 }, (_, k) => {
-    const i = k + 1;
-    const style = BASE_STYLES[k % BASE_STYLES.length];
-    counters[style.id] = (counters[style.id] || 0) + 1;
-    const n = counters[style.id];
-    const prep: Prep = i % 17 === 3 ? "FAILED" : i % 13 === 5 ? "PENDING" : i % 11 === 7 ? "PROCESSING" : "READY";
-    const licence: LicenceStatus = prep === "FAILED" || i % 9 === 4 ? "UNVERIFIED" : "VERIFIED";
-    const code = `${style.code}_${String(n).padStart(3, "0")}`;
-    const updated = base - k * 13_800_000;
-    return {
-      id: `trk_${i}`,
-      code,
-      title: `${style.name} Instrumental ${String(n).padStart(3, "0")}`,
-      description: "Upbeat instrumental for personalised voice and music composition.",
-      styleId: style.id,
-      bpm: BPMS[i % BPMS.length],
-      key: KEYS[i % KEYS.length],
-      loopable: i % 4 !== 0,
-      prep,
-      licence,
-      licenceType: LICENCE_TYPES[i % 3],
-      attribution: "Kiravale",
-      reference: `https://licence.kiravale.com/${code}`,
-      commercialUse: licence === "VERIFIED",
-      active: prep === "READY" && licence === "VERIFIED" && style.active && i % 10 !== 0,
-      durationSec: 45 + ((i * 7) % 25),
-      createdAt: new Date(updated - 3_600_000).toISOString(),
-      updatedAt: new Date(updated).toISOString(),
-    };
-  });
-}
+const LICENCE_TYPE_TO_API: Record<string, string> = {
+  "Royalty Free": "ROYALTY_FREE",
+  Licensed: "LICENSED",
+  "Creative Commons": "CREATIVE_COMMONS",
+};
+const LICENCE_TYPE_FROM_API: Record<string, string> = {
+  ROYALTY_FREE: "Royalty Free",
+  LICENSED: "Licensed",
+  CREATIVE_COMMONS: "Creative Commons",
+};
+
+/* ────────────────────────────── API → UI mapping ────────────────────────────── */
 
 /* ────────────────────────────── Helpers ────────────────────────────── */
 
@@ -176,6 +178,51 @@ function hashStr(s: string) {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+function toUiStyle(s: MusicStyleApi): MusicStyle {
+  const h = hashStr(s.id);
+  const palette = STYLE_PALETTES[h % STYLE_PALETTES.length];
+  const icons = Object.keys(STYLE_ICONS) as MusicStyle["icon"][];
+  return {
+    id: s.id,
+    name: s.name,
+    code: s.code,
+    description: s.description || "No description yet.",
+    active: s.active,
+    displayOrder: s.displayOrder ?? 0,
+    createdAt: s.createdAt,
+    from: palette[0],
+    to: palette[1],
+    icon: icons[h % icons.length],
+  };
+}
+
+function toUiTrack(t: MusicTrackApi): Track {
+  const status = t.preparation?.status;
+  const prep: Prep = status === "READY" || status === "PROCESSING" || status === "FAILED" ? status : "PENDING";
+  const durationMs = t.preparedAsset?.durationMs ?? t.originalAsset?.durationMs ?? 0;
+  return {
+    id: t.id,
+    code: t.code,
+    title: t.title,
+    description: t.description || "",
+    styleId: t.style?.id ?? "",
+    bpm: t.bpm ?? 0,
+    key: formatMusicalKey(t.musicalKey ?? ""),
+    loopable: !!t.loopable,
+    prep,
+    licence: t.licence?.verified ? "VERIFIED" : "UNVERIFIED",
+    licenceType: LICENCE_TYPE_FROM_API[t.licence?.type ?? ""] ?? t.licence?.type ?? "—",
+    attribution: t.licence?.attribution ?? "",
+    reference: t.licence?.reference ?? "",
+    commercialUse: !!t.licence?.commercialUseAllowed,
+    active: !!t.active,
+    durationSec: Math.round(durationMs / 1000),
+    audioUrl: t.preparedAsset?.mediaUrl ?? t.originalAsset?.mediaUrl ?? "",
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+  };
 }
 
 function growthSeries(range: Range, total: number) {
@@ -213,9 +260,11 @@ function useCountUp(target: number, duration = 1000) {
   const prev = useRef(0);
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setValue(target);
-      prev.current = target;
-      return;
+      const id = requestAnimationFrame(() => {
+        setValue(target);
+        prev.current = target;
+      });
+      return () => cancelAnimationFrame(id);
     }
     const from = prev.current;
     const start = performance.now();
@@ -420,18 +469,106 @@ function StyleChip({ style }: { style?: MusicStyle }) {
 }
 
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const listId = useId();
+  const selected = options.find((o) => o.value === value);
+
+  const openList = () => {
+    setActive(Math.max(options.findIndex((o) => o.value === value), 0));
+    setOpen(true);
+  };
+  const choose = (o: { value: string; label: string }) => {
+    onChange(o.value);
+    setOpen(false);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        openList();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, options.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (options[active]) choose(options[active]);
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  };
+
   return (
-    <label className="relative block">
+    <div ref={rootRef} className="relative" onKeyDown={onKeyDown}>
       <span className="sr-only">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} appearance-none pr-9`}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-    </label>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => (open ? setOpen(false) : openList())}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        className={`${inputCls} flex cursor-pointer items-center justify-between gap-2 text-left`}
+      >
+        <span className="truncate">{selected?.label}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          className="absolute left-0 top-full z-30 mt-1.5 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_20px_40px_-12px_rgba(15,23,42,0.3)] dark:border-white/[0.08] dark:bg-[#0F1526]"
+        >
+          {options.map((o, i) => (
+            <li
+              key={o.value}
+              role="option"
+              aria-selected={o.value === value}
+              data-active={i === active}
+              onMouseEnter={() => setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(o)}
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-[13px] transition-colors ${
+                i === active ? "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300" : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              <span className="truncate">{o.label}</span>
+              {o.value === value && <Check className="h-3.5 w-3.5 shrink-0 text-violet-500" />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -894,6 +1031,8 @@ function TrackDrawer({
   onPrepare,
   onToggleActive,
   onVerify,
+  onEdit,
+  onEditLicence,
 }: {
   track: Track;
   style?: MusicStyle;
@@ -908,6 +1047,8 @@ function TrackDrawer({
   onPrepare: () => void;
   onToggleActive: (v: boolean) => void;
   onVerify: () => void;
+  onEdit: () => void;
+  onEditLicence: () => void;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -994,7 +1135,10 @@ function TrackDrawer({
                 ))}
                 <div className="flex items-center justify-between gap-4 py-3"><dt className="text-slate-400">Reference</dt><dd className={`truncate text-[12px] text-violet-600 dark:text-violet-300 ${mono}`}>{track.reference}</dd></div>
               </dl>
-              {track.licence === "UNVERIFIED" && <button type="button" onClick={onVerify} className={`${btnPrimary} w-full`}><ShieldCheck className="h-4 w-4" />Verify licence</button>}
+              <div className="flex gap-2.5">
+                <button type="button" onClick={onEditLicence} className={`${btnSecondary} flex-1`}><Pencil className="h-4 w-4" />Edit licence</button>
+                {track.licence === "UNVERIFIED" && <button type="button" onClick={onVerify} className={`${btnPrimary} flex-1`}><ShieldCheck className="h-4 w-4" />Verify licence</button>}
+              </div>
             </>
           )}
 
@@ -1025,9 +1169,12 @@ function TrackDrawer({
             <Switch checked={track.active} onChange={onToggleActive} label="Active" />
             {track.active ? "Active" : "Inactive"}
           </label>
-          {(track.prep === "FAILED" || track.prep === "PENDING") && (
-            <button type="button" onClick={onPrepare} className={btnPrimary}><RotateCcw className="h-4 w-4" />{track.prep === "FAILED" ? "Retry preparation" : "Prepare now"}</button>
-          )}
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onEdit} className={btnSecondary}><Pencil className="h-4 w-4" />Edit metadata</button>
+            {(track.prep === "FAILED" || track.prep === "PENDING") && (
+              <button type="button" onClick={onPrepare} className={btnPrimary}><RotateCcw className="h-4 w-4" />{track.prep === "FAILED" ? "Retry preparation" : "Prepare now"}</button>
+            )}
+          </div>
         </div>
       </aside>
     </div>,
@@ -1037,109 +1184,115 @@ function TrackDrawer({
 
 /* ────────────────────────────── Upload & style modals ────────────────────────────── */
 
-function UploadModal({ styles, nextCode, onClose, onCreate }: { styles: MusicStyle[]; nextCode: (styleId: string) => string; onClose: () => void; onCreate: (d: { styleId: string; code: string; title: string; bpm: number; key: string; licenceType: string; commercialUse: boolean; loopable: boolean; durationSec: number }) => void }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [drag, setDrag] = useState(false);
-  const [styleId, setStyleId] = useState(styles.find((s) => s.active)?.id ?? styles[0]?.id ?? "");
-  const [code, setCode] = useState("");
-  const [title, setTitle] = useState("");
-  const [bpm, setBpm] = useState("100");
-  const [key, setKey] = useState(KEYS[0]);
-  const [licenceType, setLicenceType] = useState(LICENCE_TYPES[0]);
-  const [commercialUse, setCommercialUse] = useState(true);
-  const [loopable, setLoopable] = useState(true);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const done = progress >= 100;
-  const finalCode = code || nextCode(styleId);
+const TRACK_KEYS = ["C Minor", "C Major", "A Minor", "F Major", "D Major", "G Minor", "E Minor", "B♭ Major"];
 
-  useEffect(() => {
-    if (!file) return;
-    setProgress(0);
-    const id = window.setInterval(() => setProgress((p) => (p >= 100 ? 100 : Math.min(100, p + 4 + Math.random() * 7))), 90);
-    return () => window.clearInterval(id);
-  }, [file]);
-
-  const pick = (f?: File | null) => {
-    if (!f) return;
-    setFile(f);
-    if (!title) setTitle(f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
-  };
-
-  return (
-    <ModalShell labelId="upload-title" title="Upload music track" subtitle="Add an instrumental. It is analysed and prepared for composition." onClose={onClose} maxWidth="sm:max-w-xl">
-      <form
-        className="space-y-5 p-6 text-[13px]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!file || !done || !title.trim()) return;
-          onCreate({ styleId, code: finalCode, title: title.trim(), bpm: Number(bpm) || 100, key, licenceType, commercialUse, loopable, durationSec: 60 });
-        }}
-      >
-        <input ref={inputRef} type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
-        {!file ? (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
-            className={`group flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-all duration-300 ${focusRing} ${drag ? "scale-[1.01] border-violet-500 bg-violet-50 dark:bg-violet-500/10" : "border-slate-300 bg-slate-50/60 hover:border-violet-400 hover:bg-violet-50/50 dark:border-white/15 dark:bg-white/[0.02]"}`}
-          >
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-600 transition-transform duration-300 group-hover:-translate-y-1 dark:bg-violet-500/15 dark:text-violet-300"><UploadCloud className="h-6 w-6" /></span>
-            <span className="text-[14px] font-semibold">Drop an audio file here or <span className="text-violet-600 dark:text-violet-300">browse</span></span>
-            <span className="text-[12px] text-slate-400">MP3, WAV, M4A, AAC or FLAC · up to 50 MB · 60 seconds or less recommended</span>
-          </button>
-        ) : (
-          <div className="rounded-2xl border border-slate-200/80 p-4 dark:border-white/[0.08]">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-500/15"><Music2 className="h-5 w-5" /></span>
-              <div className="min-w-0 flex-1"><p className="truncate font-semibold">{file.name}</p><p className="text-[11.5px] text-slate-400">{(file.size / 1048576).toFixed(2)} MB</p></div>
-              <button type="button" aria-label="Remove file" onClick={() => { setFile(null); setProgress(0); }} className={`flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] ${focusRing}`}><X className="h-4 w-4" /></button>
-            </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-[width] duration-200" style={{ width: `${progress}%` }} /></div>
-            <p className="mt-2 text-[11.5px] text-slate-400">{done ? <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><Check className="h-3 w-3" />Upload complete</span> : `Uploading… ${Math.round(progress)}%`}</p>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Music style"><select value={styleId} onChange={(e) => { setStyleId(e.target.value); setCode(""); }} className={inputCls}>{styles.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-          <Field label="Track code"><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, "_"))} placeholder={nextCode(styleId)} className={`${inputCls} ${mono}`} /></Field>
-        </div>
-        <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Afrobeats Instrumental 004" className={inputCls} /></Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="BPM"><input inputMode="numeric" value={bpm} onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))} className={inputCls} /></Field>
-          <Field label="Musical key"><select value={key} onChange={(e) => setKey(e.target.value)} className={inputCls}>{KEYS.map((k) => <option key={k}>{k}</option>)}</select></Field>
-          <Field label="Licence type"><select value={licenceType} onChange={(e) => setLicenceType(e.target.value)} className={inputCls}>{LICENCE_TYPES.map((k) => <option key={k}>{k}</option>)}</select></Field>
-        </div>
-        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 px-4 dark:divide-white/[0.06] dark:border-white/[0.08]">
-          {[{ l: "Commercial use allowed", v: commercialUse, s: setCommercialUse }, { l: "Loopable", v: loopable, s: setLoopable }].map((r) => (
-            <div key={r.l} className="flex items-center justify-between py-3"><span className="font-medium">{r.l}</span><Switch checked={r.v} onChange={r.s} label={r.l} /></div>
-          ))}
-        </div>
-        <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-5 dark:border-white/[0.06]">
-          <button type="button" onClick={onClose} className={btnSecondary}>Cancel</button>
-          <button type="submit" disabled={!file || !done || !title.trim()} className={btnPrimary}>Create track<ArrowRight className="h-4 w-4" /></button>
-        </div>
-      </form>
-    </ModalShell>
-  );
-}
-
-function StyleModal({ onClose, onCreate, existing }: { onClose: () => void; onCreate: (s: { name: string; code: string; description: string }) => void; existing: string[] }) {
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [description, setDescription] = useState("");
+function StyleModal({ onClose, onCreate, existing, initial }: { onClose: () => void; onCreate: (s: { name: string; code: string; description: string }) => void; existing: string[]; initial?: { name: string; code: string; description: string } }) {
+  const editing = !!initial;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [code, setCode] = useState(initial?.code ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
   const finalCode = (code || name).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
   const dup = existing.includes(finalCode);
   return (
-    <ModalShell labelId="style-title" title="Create music style" subtitle="Styles group instrumental tracks in the catalogue." onClose={onClose}>
+    <ModalShell labelId="style-title" title={editing ? "Edit music style" : "Create music style"} subtitle="Styles group instrumental tracks in the catalogue." onClose={onClose}>
       <form className="space-y-4 p-6 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (name.trim() && finalCode && !dup) onCreate({ name: name.trim(), code: finalCode, description: description.trim() }); }}>
         <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Highlife" className={inputCls} /></Field>
         <Field label="Code"><input value={code} onChange={(e) => setCode(e.target.value)} placeholder={finalCode || "HIGHLIFE"} className={`${inputCls} ${mono}`} /></Field>
         {dup && <p className="text-[12px] text-rose-600">A style with the code {finalCode} already exists.</p>}
         <Field label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={`${inputCls} h-auto resize-none py-2.5`} placeholder="A short description for admins" /></Field>
-        <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-5 dark:border-white/[0.06]"><button type="button" onClick={onClose} className={btnSecondary}>Cancel</button><button type="submit" disabled={!name.trim() || dup} className={btnPrimary}>Create style</button></div>
+        <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-5 dark:border-white/[0.06]"><button type="button" onClick={onClose} className={btnSecondary}>Cancel</button><button type="submit" disabled={!name.trim() || dup} className={btnPrimary}>{editing ? "Save changes" : "Create style"}</button></div>
+      </form>
+    </ModalShell>
+  );
+}
+
+function EditTrackModal({ track, onClose, onSubmit }: { track: Track; onClose: () => void; onSubmit: (d: { title: string; description: string; bpm: number; key: string; loopable: boolean }) => void }) {
+  const [title, setTitle] = useState(track.title);
+  const [description, setDescription] = useState(track.description);
+  const [bpm, setBpm] = useState(String(track.bpm));
+  const [key, setKey] = useState(track.key || TRACK_KEYS[0]);
+  const [loopable, setLoopable] = useState(track.loopable);
+  const bpmNum = Number(bpm);
+  const bpmValid = bpmNum >= 40 && bpmNum <= 240;
+  return (
+    <ModalShell labelId="track-edit-title" title="Edit track metadata" subtitle={`${track.code} · update title, tempo, key and loop settings.`} onClose={onClose}>
+      <form
+        className="space-y-4 p-6 text-[13px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (title.trim() && bpmValid) onSubmit({ title: title.trim(), description: description.trim(), bpm: bpmNum, key, loopable });
+        }}
+      >
+        {track.active && (
+          <p className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            This track is active. The API requires it to be deactivated before metadata can be modified.
+          </p>
+        )}
+        <Field label="Title"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} /></Field>
+        <Field label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={`${inputCls} h-auto resize-none py-2.5`} /></Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="BPM"><input inputMode="numeric" value={bpm} onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))} className={inputCls} />{!bpmValid && <p className="mt-1.5 text-[11.5px] text-rose-500">BPM must be between 40 and 240.</p>}</Field>
+          <Field label="Musical key">
+            <FilterSelect label="Musical key" value={key} onChange={setKey} options={TRACK_KEYS.map((k) => ({ value: k, label: k }))} />
+          </Field>
+        </div>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 px-4 py-3 dark:border-white/[0.08]">
+          <div>
+            <p className="text-[13px] font-medium text-slate-800 dark:text-slate-200">Loopable</p>
+            <p className="text-[12px] text-slate-400">Track can be looped seamlessly in compositions.</p>
+          </div>
+          <Switch checked={loopable} onChange={setLoopable} label="Loopable" />
+        </div>
+        <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-5 dark:border-white/[0.06]"><button type="button" onClick={onClose} className={btnSecondary}>Cancel</button><button type="submit" disabled={!title.trim() || !bpmValid} className={btnPrimary}>Save changes</button></div>
+      </form>
+    </ModalShell>
+  );
+}
+
+const LICENCE_TYPE_OPTIONS = [
+  { value: "ROYALTY_FREE", label: "Royalty Free" },
+  { value: "LICENSED", label: "Licensed" },
+  { value: "CREATIVE_COMMONS", label: "Creative Commons" },
+];
+
+function EditLicenceModal({ track, onClose, onSubmit }: { track: Track; onClose: () => void; onSubmit: (d: { licenceType: string; licenceReference: string | null; attribution: string | null; commercialUseAllowed: boolean }) => void }) {
+  const [licenceType, setLicenceType] = useState(LICENCE_TYPE_TO_API[track.licenceType] ?? "ROYALTY_FREE");
+  const [reference, setReference] = useState(track.reference);
+  const [attribution, setAttribution] = useState(track.attribution);
+  const [commercialUse, setCommercialUse] = useState(track.commercialUse);
+  return (
+    <ModalShell labelId="licence-edit-title" title="Edit track licence" subtitle={`${track.code} · licence type, reference, attribution and commercial use.`} onClose={onClose}>
+      <form
+        className="space-y-4 p-6 text-[13px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit({ licenceType, licenceReference: reference.trim() || null, attribution: attribution.trim() || null, commercialUseAllowed: commercialUse });
+        }}
+      >
+        {track.active && (
+          <p className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            This track is active. The API requires it to be deactivated before the licence can be modified.
+          </p>
+        )}
+        <Field label="Licence type">
+          <FilterSelect label="Licence type" value={licenceType} onChange={setLicenceType} options={LICENCE_TYPE_OPTIONS} />
+        </Field>
+        <Field label="Licence reference">
+          <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="https://…" className={inputCls} />
+        </Field>
+        <Field label="Attribution">
+          <input value={attribution} onChange={(e) => setAttribution(e.target.value)} placeholder="e.g. Kiravale" className={inputCls} />
+        </Field>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 px-4 py-3 dark:border-white/[0.08]">
+          <div>
+            <p className="text-[13px] font-medium text-slate-800 dark:text-slate-200">Commercial use allowed</p>
+            <p className="text-[12px] text-slate-400">Track may be used in commercial compositions.</p>
+          </div>
+          <Switch checked={commercialUse} onChange={setCommercialUse} label="Commercial use allowed" />
+        </div>
+        <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-5 dark:border-white/[0.06]"><button type="button" onClick={onClose} className={btnSecondary}>Cancel</button><button type="submit" className={btnPrimary}>Save changes</button></div>
       </form>
     </ModalShell>
   );
@@ -1150,8 +1303,13 @@ function StyleModal({ onClose, onCreate, existing }: { onClose: () => void; onCr
 export default function MusicCataloguePage() {
   const { toast } = useToast();
 
-  const [tracks, setTracks] = useState<Track[]>(buildTracks);
-  const [styles, setStyles] = useState<MusicStyle[]>(BASE_STYLES);
+  const stylesQuery = useMusicStyles();
+  const tracksQuery = useMusicTracks();
+  const summaryQuery = useMusicCatalogueSummary();
+  const summary = summaryQuery.data;
+
+  const styles = useMemo(() => (stylesQuery.data ?? []).map(toUiStyle), [stylesQuery.data]);
+  const tracks = useMemo(() => (tracksQuery.data?.content ?? []).map(toUiTrack), [tracksQuery.data]);
   const styleMap = useMemo(() => new Map(styles.map((s) => [s.id, s])), [styles]);
 
   const [tab, setTab] = useState<TabId>("overview");
@@ -1175,34 +1333,42 @@ export default function MusicCataloguePage() {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("overview");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [styleModalOpen, setStyleModalOpen] = useState(false);
+  const [editingStyle, setEditingStyle] = useState<MusicStyle | null>(null);
+  const [editingTrack, setEditingTrack] = useState<Track | null>(null);
+  const [editingLicence, setEditingLicence] = useState<Track | null>(null);
 
-  // Player (simulated playback: wire `audioUrl` to an <audio> element in production)
+  // Player (real playback via HTMLAudioElement fed by the track's media URL)
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const playingTrack = tracks.find((t) => t.id === playingId) ?? null;
   const openTrack = tracks.find((t) => t.id === openId) ?? null;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const timers = useRef<number[]>([]);
   useEffect(() => {
-    const list = timers.current;
-    return () => list.forEach((t) => window.clearTimeout(t));
+    const audio = new Audio();
+    audio.preload = "auto";
+    const onTime = () => setProgress(audio.duration ? audio.currentTime / audio.duration : 0);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+    const onEnded = () => {
+      setIsPlaying(false);
+      setProgress(0);
+    };
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("ended", onEnded);
+    audioRef.current = audio;
+    return () => {
+      audio.pause();
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("ended", onEnded);
+      audioRef.current = null;
+    };
   }, []);
-
-  useEffect(() => {
-    if (!isPlaying || !playingTrack) return;
-    const id = window.setInterval(() => {
-      setProgress((p) => {
-        const next = p + 0.1 / playingTrack.durationSec;
-        if (next >= 1) {
-          setIsPlaying(false);
-          return 1;
-        }
-        return next;
-      });
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [isPlaying, playingTrack]);
 
   /* ----- derived ----- */
   const counts = useMemo(() => {
@@ -1245,18 +1411,28 @@ export default function MusicCataloguePage() {
   }, [tracks]);
   const maxStyleCount = Math.max(1, ...styleCounts.values());
 
-  /* ----- actions ----- */
-  const patch = (id: string, p: Partial<Track>) => setTracks((ts) => ts.map((t) => (t.id === id ? { ...t, ...p, updatedAt: new Date().toISOString() } : t)));
+  /* ----- mutations ----- */
+  const createStyle = useCreateMusicStyle();
+  const setStyleActive = useSetMusicStyleActive();
+  const uploadTrack = useUploadMusicTrack();
+  const prepareTrack = usePrepareMusicTrack();
+  const activateTrack = useActivateMusicTrack();
+  const deactivateTrack = useDeactivateMusicTrack();
+  const verifyLicence = useVerifyMusicTrackLicence();
+  const revokeLicence = useRevokeMusicTrackLicence();
+  const updateStyle = useUpdateMusicStyle();
+  const updateMetadata = useUpdateMusicTrackMetadata();
+  const updateLicence = useUpdateMusicTrackLicence();
 
+  const onApiError = (title: string) => (e: unknown) =>
+    toast({ variant: "error", title, description: e instanceof Error ? e.message : "Please try again." });
+
+  /* ----- actions ----- */
   const prepare = (t: Track) => {
-    patch(t.id, { prep: "PROCESSING" });
-    toast({ variant: "success", title: "Preparation started", description: `${t.code} is being prepared for composition.` });
-    timers.current.push(
-      window.setTimeout(() => {
-        patch(t.id, { prep: "READY" });
-        toast({ variant: "success", title: "Track prepared", description: `${t.code} is ready.` });
-      }, 2600)
-    );
+    prepareTrack.mutate(t.id, {
+      onSuccess: () => toast({ variant: "success", title: "Preparation started", description: `${t.code} is being prepared for composition.` }),
+      onError: onApiError("Preparation failed"),
+    });
   };
 
   const toggleActive = (t: Track, v: boolean) => {
@@ -1264,7 +1440,24 @@ export default function MusicCataloguePage() {
       toast({ variant: "error", title: "Can't activate track", description: "Only prepared tracks with a verified licence can be activated." });
       return;
     }
-    patch(t.id, { active: v });
+    (v ? activateTrack : deactivateTrack).mutate(t.id, {
+      onSuccess: () => toast({ variant: "success", title: v ? "Track activated" : "Track deactivated", description: t.code }),
+      onError: onApiError(v ? "Activation failed" : "Deactivation failed"),
+    });
+  };
+
+  const verify = (t: Track) => {
+    verifyLicence.mutate(t.id, {
+      onSuccess: () => toast({ variant: "success", title: "Licence verified", description: t.code }),
+      onError: onApiError("Licence verification failed"),
+    });
+  };
+
+  const revoke = (t: Track) => {
+    revokeLicence.mutate(t.id, {
+      onSuccess: () => toast({ variant: "success", title: "Licence revoked", description: `${t.code} was deactivated.` }),
+      onError: onApiError("Licence revocation failed"),
+    });
   };
 
   const play = (t: Track) => {
@@ -1272,13 +1465,34 @@ export default function MusicCataloguePage() {
       toast({ variant: "error", title: "Track isn't ready", description: "Prepare the track before previewing it." });
       return;
     }
+    const audio = audioRef.current;
+    if (!audio) return;
     if (playingId === t.id) {
-      if (!isPlaying && progress >= 1) setProgress(0);
-      setIsPlaying(!isPlaying);
+      if (audio.paused) {
+        if (audio.ended || audio.currentTime >= audio.duration - 0.1) audio.currentTime = 0;
+        void audio.play().catch(() => toast({ variant: "error", title: "Playback failed", description: "Couldn't play this track." }));
+      } else {
+        audio.pause();
+      }
     } else {
+      if (!t.audioUrl) {
+        toast({ variant: "error", title: "No audio available", description: `${t.code} has no playable audio file.` });
+        return;
+      }
+      audio.src = t.audioUrl;
+      audio.currentTime = 0;
       setPlayingId(t.id);
       setProgress(0);
-      setIsPlaying(true);
+      void audio.play().catch(() => toast({ variant: "error", title: "Playback failed", description: "Couldn't play this track." }));
+    }
+  };
+
+  const seek = (p: number) => {
+    const audio = audioRef.current;
+    if (audio && playingTrack && audio.duration) {
+      audio.currentTime = p * audio.duration;
+    } else {
+      setProgress(p);
     }
   };
 
@@ -1289,12 +1503,12 @@ export default function MusicCataloguePage() {
 
   const menuFor = (t: Track): MenuItem[] => [
     { label: "View details", icon: Eye, onSelect: () => openDrawer(t) },
-    { label: "Edit metadata", icon: Pencil, onSelect: () => openDrawer(t, "overview") },
+    { label: "Edit metadata", icon: Pencil, onSelect: () => setEditingTrack(t) },
     { label: "Manage licence", icon: ShieldCheck, onSelect: () => openDrawer(t, "licence") },
     { label: t.prep === "FAILED" ? "Retry preparation" : "Prepare track", icon: RotateCcw, hidden: t.prep === "READY" || t.prep === "PROCESSING", onSelect: () => prepare(t) },
     { label: t.active ? "Deactivate" : "Activate", icon: Power, onSelect: () => toggleActive(t, !t.active) },
-    { label: "Verify licence", icon: ShieldCheck, hidden: t.licence === "VERIFIED", onSelect: () => { patch(t.id, { licence: "VERIFIED", commercialUse: true }); toast({ variant: "success", title: "Licence verified", description: t.code }); } },
-    { label: "Revoke licence", icon: ShieldAlert, danger: true, hidden: t.licence !== "VERIFIED", onSelect: () => { patch(t.id, { licence: "UNVERIFIED", active: false, commercialUse: false }); toast({ variant: "success", title: "Licence revoked", description: `${t.code} was deactivated.` }); } },
+    { label: "Verify licence", icon: ShieldCheck, hidden: t.licence === "VERIFIED", onSelect: () => verify(t) },
+    { label: "Revoke licence", icon: ShieldAlert, danger: true, hidden: t.licence !== "VERIFIED", onSelect: () => revoke(t) },
   ];
 
   const nextCode = (styleId: string) => {
@@ -1310,7 +1524,7 @@ export default function MusicCataloguePage() {
 
   const bulk = (kind: "retry" | "deactivate") => {
     const ids = [...selected];
-    if (kind === "deactivate") ids.forEach((id) => patch(id, { active: false }));
+    if (kind === "deactivate") ids.forEach((id) => deactivateTrack.mutate(id));
     else tracks.filter((t) => ids.includes(t.id) && (t.prep === "FAILED" || t.prep === "PENDING")).forEach(prepare);
     toast({ variant: "success", title: kind === "retry" ? "Preparation queued" : "Tracks deactivated", description: `${ids.length} track${ids.length === 1 ? "" : "s"} updated.` });
     setSelected(new Set());
@@ -1323,6 +1537,47 @@ export default function MusicCataloguePage() {
   };
 
   const prepared = counts.READY;
+
+  if (stylesQuery.isLoading || tracksQuery.isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-violet-500" />
+      </div>
+    );
+  }
+
+  if (uploadOpen) {
+    return (
+      <UploadTrackPage
+        styles={styles}
+        nextCode={nextCode}
+        onClose={() => setUploadOpen(false)}
+        onCreate={(d: NewTrackInput) =>
+          uploadTrack.mutateAsync({
+            metadata: {
+              styleCode: styleMap.get(d.styleId)?.code ?? "",
+              code: d.code,
+              title: d.title,
+              description: d.description || undefined,
+              bpm: d.bpm,
+              musicalKey: d.key,
+              loopable: d.loopable,
+              licenceType: LICENCE_TYPE_TO_API[d.licenceType] ?? "ROYALTY_FREE",
+              licenceReference: d.reference || null,
+              attribution: d.attribution || null,
+              commercialUseAllowed: d.commercialUse,
+            },
+            file: d.file,
+            prepareImmediately: true,
+          }).then(() => {
+            setUploadOpen(false);
+            toast({ variant: "success", title: "Track uploaded", description: `${d.code} was uploaded and is being prepared.` });
+            goToTracks(d.styleId);
+          }).catch(onApiError("Upload failed"))
+        }
+      />
+    );
+  }
 
   return (
     <div className="relative min-h-full bg-[#F7F6FC] dark:bg-transparent">
@@ -1391,10 +1646,10 @@ export default function MusicCataloguePage() {
           {tab === "overview" && (
             <>
               <section aria-label="Catalogue summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard icon={Music2} tone="violet" label="Total tracks" value={total} trend={`+${growth} in ${range}`} hint="In the catalogue" delay={0} />
-                <StatCard icon={Layers} tone="indigo" label="Prepared tracks" value={prepared} hint={`${total ? ((prepared / total) * 100).toFixed(1) : 0}% of catalogue`} delay={70} />
-                <StatCard icon={Zap} tone="amber" label="Active tracks" value={activeCount} hint={`${total ? ((activeCount / total) * 100).toFixed(1) : 0}% enabled for composition`} delay={140} />
-                <StatCard icon={Disc3} tone="sky" label="Music styles" value={styles.length} hint={`${styles.filter((s) => s.active).length} active`} delay={210} />
+                <StatCard icon={Music2} tone="violet" label="Total tracks" value={summary?.totalTracks ?? total} trend={`+${growth} in ${range}`} hint="In the catalogue" delay={0} />
+                <StatCard icon={Layers} tone="indigo" label="Prepared tracks" value={summary?.readyTracks ?? prepared} hint={`${total ? (((summary?.readyTracks ?? prepared) / total) * 100).toFixed(1) : 0}% of catalogue`} delay={70} />
+                <StatCard icon={Zap} tone="amber" label="Active tracks" value={summary?.activeTracks ?? activeCount} hint={`${total ? (((summary?.activeTracks ?? activeCount) / total) * 100).toFixed(1) : 0}% enabled for composition`} delay={140} />
+                <StatCard icon={Disc3} tone="sky" label="Music styles" value={summary?.totalStyles ?? styles.length} hint={`${summary?.activeStyles ?? styles.filter((s) => s.active).length} active`} delay={210} />
               </section>
 
               <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
@@ -1529,7 +1784,8 @@ export default function MusicCataloguePage() {
                         </button>
                         <span className={`inline-flex w-[88px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${s.active ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400"}`}><span className={`h-1.5 w-1.5 rounded-full ${s.active ? "bg-emerald-500" : "bg-slate-400"}`} />{s.active ? "Active" : "Inactive"}</span>
                         <span className="hidden w-[130px] text-[12px] tabular-nums text-slate-400 lg:block">{fmtDate(s.createdAt)}</span>
-                        <Switch checked={s.active} onChange={(v) => setStyles((ss) => ss.map((x) => (x.id === s.id ? { ...x, active: v } : x)))} label={`${s.active ? "Deactivate" : "Activate"} ${s.name}`} />
+                        <button type="button" onClick={() => setEditingStyle(s)} title={`Edit ${s.name}`} aria-label={`Edit ${s.name}`} className={`flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.06] dark:hover:text-slate-200 ${focusRing}`}><Pencil className="h-3.5 w-3.5" /></button>
+                        <Switch checked={s.active} disabled={setStyleActive.isPending} onChange={(v) => setStyleActive.mutate({ id: s.id, active: v }, { onError: onApiError("Style update failed") })} label={`${s.active ? "Deactivate" : "Activate"} ${s.name}`} />
                       </li>
                     );
                   })}
@@ -1552,9 +1808,9 @@ export default function MusicCataloguePage() {
               <button type="button" onClick={() => play(playingTrack)} aria-label={isPlaying ? "Pause" : "Play"} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 transition active:scale-90 ${focusRing}`}>
                 {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
               </button>
-              <div className="hidden min-w-0 flex-1 sm:block"><Waveform seed={playingTrack.code} progress={progress} bars={64} height={32} onSeek={setProgress} /></div>
+              <div className="hidden min-w-0 flex-1 sm:block"><Waveform seed={playingTrack.code} progress={progress} bars={64} height={32} onSeek={seek} /></div>
               <span className="hidden w-[78px] shrink-0 text-right text-[11px] tabular-nums text-white/50 md:block">{fmtTime(progress * playingTrack.durationSec)} / {fmtTime(playingTrack.durationSec)}</span>
-              <button type="button" onClick={() => { setIsPlaying(false); setPlayingId(null); setProgress(0); }} aria-label="Close player" className={`ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white ${focusRing}`}><X className="h-4 w-4" /></button>
+              <button type="button" onClick={() => { audioRef.current?.pause(); setPlayingId(null); setProgress(0); }} aria-label="Close player" className={`ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white ${focusRing}`}><X className="h-4 w-4" /></button>
             </div>
           </div>
         )}
@@ -1571,41 +1827,86 @@ export default function MusicCataloguePage() {
           isPlaying={isPlaying}
           progress={progress}
           onPlay={() => play(openTrack)}
-          onSeek={setProgress}
+          onSeek={seek}
           onClose={() => setOpenId(null)}
           onPrepare={() => prepare(openTrack)}
           onToggleActive={(v) => toggleActive(openTrack, v)}
-          onVerify={() => { patch(openTrack.id, { licence: "VERIFIED", commercialUse: true }); toast({ variant: "success", title: "Licence verified", description: openTrack.code }); }}
+          onVerify={() => verify(openTrack)}
+          onEdit={() => setEditingTrack(openTrack)}
+          onEditLicence={() => setEditingLicence(openTrack)}
         />
       )}
 
-      {uploadOpen && (
-        <UploadModal
-          styles={styles}
-          nextCode={nextCode}
-          onClose={() => setUploadOpen(false)}
+      {(styleModalOpen || editingStyle) && (
+        <StyleModal
+          initial={editingStyle ? { name: editingStyle.name, code: editingStyle.code, description: editingStyle.description } : undefined}
+          existing={styles.map((s) => s.code).filter((c) => c !== editingStyle?.code)}
+          onClose={() => {
+            setStyleModalOpen(false);
+            setEditingStyle(null);
+          }}
           onCreate={(d) => {
-            const now = new Date().toISOString();
-            const t: Track = { id: `trk_${Date.now()}`, code: d.code, title: d.title, description: "Instrumental added via upload.", styleId: d.styleId, bpm: d.bpm, key: d.key, loopable: d.loopable, prep: "PROCESSING", licence: "UNVERIFIED", licenceType: d.licenceType, attribution: "", reference: "", commercialUse: d.commercialUse, active: false, durationSec: d.durationSec, createdAt: now, updatedAt: now };
-            setTracks((ts) => [t, ...ts]);
-            setUploadOpen(false);
-            toast({ variant: "success", title: "Track uploaded", description: `${t.code} is being analysed and prepared.` });
-            timers.current.push(window.setTimeout(() => { setTracks((ts) => ts.map((x) => (x.id === t.id ? { ...x, prep: "READY", updatedAt: new Date().toISOString() } : x))); toast({ variant: "success", title: "Track prepared", description: `${t.code} is ready. Verify its licence to activate it.` }); }, 3200));
-            goToTracks(d.styleId);
+            if (editingStyle) {
+              updateStyle.mutate(
+                { id: editingStyle.id, payload: { code: d.code, name: d.name, description: d.description || undefined, displayOrder: editingStyle.displayOrder } },
+                {
+                  onSuccess: () => {
+                    setEditingStyle(null);
+                    toast({ variant: "success", title: "Style updated", description: `${d.name} was saved.` });
+                  },
+                  onError: onApiError("Style update failed"),
+                }
+              );
+            } else {
+              createStyle.mutate(
+                { code: d.code, name: d.name, description: d.description || undefined, displayOrder: styles.length + 1 },
+                {
+                  onSuccess: () => {
+                    setStyleModalOpen(false);
+                    toast({ variant: "success", title: "Style created", description: `${d.name} is ready for tracks.` });
+                  },
+                  onError: onApiError("Style creation failed"),
+                }
+              );
+            }
           }}
         />
       )}
 
-      {styleModalOpen && (
-        <StyleModal
-          existing={styles.map((s) => s.code)}
-          onClose={() => setStyleModalOpen(false)}
-          onCreate={(d) => {
-            const palette = [["#EC4899", "#8B5CF6"], ["#14B8A6", "#3B82F6"], ["#F97316", "#EC4899"], ["#84CC16", "#14B8A6"]][styles.length % 4];
-            const icons = Object.keys(STYLE_ICONS) as MusicStyle["icon"][];
-            setStyles((ss) => [...ss, { id: d.code.toLowerCase(), name: d.name, code: d.code, description: d.description || "No description yet.", active: true, createdAt: new Date().toISOString(), from: palette[0], to: palette[1], icon: icons[ss.length % icons.length] }]);
-            setStyleModalOpen(false);
-            toast({ variant: "success", title: "Style created", description: `${d.name} is ready for tracks.` });
+      {editingLicence && (
+        <EditLicenceModal
+          track={editingLicence}
+          onClose={() => setEditingLicence(null)}
+          onSubmit={(d) => {
+            updateLicence.mutate(
+              { id: editingLicence.id, payload: d },
+              {
+                onSuccess: () => {
+                  setEditingLicence(null);
+                  toast({ variant: "success", title: "Licence updated", description: `${editingLicence.code} licence was saved.` });
+                },
+                onError: onApiError("Licence update failed"),
+              }
+            );
+          }}
+        />
+      )}
+
+      {editingTrack && (
+        <EditTrackModal
+          track={editingTrack}
+          onClose={() => setEditingTrack(null)}
+          onSubmit={(d) => {
+            updateMetadata.mutate(
+              { id: editingTrack.id, payload: { title: d.title, description: d.description || undefined, bpm: d.bpm, musicalKey: d.key, loopable: d.loopable } },
+              {
+                onSuccess: () => {
+                  setEditingTrack(null);
+                  toast({ variant: "success", title: "Track updated", description: `${editingTrack.code} metadata was saved.` });
+                },
+                onError: onApiError("Track update failed"),
+              }
+            );
           }}
         />
       )}

@@ -57,4 +57,20 @@ export const ENDPOINTS = {
     capabilityRequirements: (productId: string) =>
       `/products/${productId}/capability-requirements`,
   },
+  musicCatalogue: {
+    styles: "/admin/music-catalogue/styles",
+    styleById: (id: string) => `/admin/music-catalogue/styles/${id}`,
+    styleActivate: (id: string) => `/admin/music-catalogue/styles/${id}/activate`,
+    styleDeactivate: (id: string) => `/admin/music-catalogue/styles/${id}/deactivate`,
+    tracks: "/admin/music-catalogue/tracks",
+    trackById: (id: string) => `/admin/music-catalogue/tracks/${id}`,
+    trackActivate: (id: string) => `/admin/music-catalogue/tracks/${id}/activate`,
+    trackDeactivate: (id: string) => `/admin/music-catalogue/tracks/${id}/deactivate`,
+    trackPrepare: (id: string) => `/admin/music-catalogue/tracks/${id}/prepare`,
+    trackMetadata: (id: string) => `/admin/music-catalogue/tracks/${id}/metadata`,
+    trackLicence: (id: string) => `/admin/music-catalogue/tracks/${id}/licence`,
+    trackLicenceVerify: (id: string) => `/admin/music-catalogue/tracks/${id}/licence/verify`,
+    trackLicenceRevoke: (id: string) => `/admin/music-catalogue/tracks/${id}/licence/revoke`,
+    summary: "/admin/music-catalogue/summary",
+  },
 } as const;

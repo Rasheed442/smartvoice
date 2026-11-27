@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./Icon";
 import { useTenants } from "@/hooks/use-tenants";
 import { useOperators } from "@/hooks/use-operators";
+import { useTotalSubscribers } from "@/hooks/use-subscribers";
 
 type NavItem = {
   label: string;
@@ -35,7 +36,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Subscribers",
     items: [
-      { label: "Subscribers", href: "/subscribers", icon: "subscribers", badge: "842K" },
+      { label: "Subscribers", href: "/subscribers", icon: "subscribers" },
     ],
   },
   {
@@ -55,6 +56,12 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   },
 ];
 
+function formatBadgeCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(n);
+}
+
 export function Sidebar({
   open,
   onClose
@@ -65,16 +72,20 @@ export function Sidebar({
   const pathname = usePathname();
   const { data: tenants }   = useTenants();
   const { data: operators } = useOperators();
+  const { total: subscriberTotal, isLoading: subscribersLoading } = useTotalSubscribers(tenants);
 
   const tenantBadge   = tenants   !== undefined ? String(tenants.length)   : undefined;
   const operatorBadge = operators !== undefined ? String(operators.length) : undefined;
+  const subscriberBadge =
+    tenants !== undefined && !subscribersLoading ? formatBadgeCount(subscriberTotal) : undefined;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
   const getBadge = (item: NavItem): string | undefined => {
-    if (item.href === "/tenants")   return tenantBadge;
-    if (item.href === "/operators") return operatorBadge;
+    if (item.href === "/tenants")     return tenantBadge;
+    if (item.href === "/operators")   return operatorBadge;
+    if (item.href === "/subscribers") return subscriberBadge;
     return item.badge;
   };
 

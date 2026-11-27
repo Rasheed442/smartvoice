@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   addSubscriberMsisdn,
   captureSubscriberConsent,
@@ -59,6 +59,18 @@ export function useSubscribers(tenantId?: string) {
     queryFn: () => getSubscribers(tenantId!),
     enabled: Boolean(tenantId),
   });
+}
+
+export function useTotalSubscribers(tenants: { id: string }[] | undefined) {
+  const queries = useQueries({
+    queries: (tenants ?? []).map((t) => ({
+      queryKey: subscriberKeys.list(t.id),
+      queryFn: () => getSubscribers(t.id),
+    })),
+  });
+  const isLoading = queries.some((q) => q.isLoading);
+  const total = queries.reduce((sum, q) => sum + (q.data?.length ?? 0), 0);
+  return { total, isLoading };
 }
 
 export function useSubscriberDetails(tenantId?: string, subscriberId?: string) {

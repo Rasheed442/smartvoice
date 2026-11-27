@@ -39,128 +39,9 @@ export interface Subscription {
   renewAt: string;
 }
 
-const MOCK_SUBSCRIPTIONS: Subscription[] = [
-  {
-    id: "sub_98a71f01",
-    msisdn: "+234 803 451 8920",
-    product: "NameTune",
-    planName: "Monthly Auto-Renew",
-    duration: "30 Days",
-    amount: 500,
-    currency: "NGN",
-    autoRenew: true,
-    operator: "MTN Nigeria",
-    tenantCode: "TELEMAGIC",
-    status: "ACTIVE",
-    chargeRef: "chg_mtn_991823102",
-    idempotencyKey: "idem_nt_8034518920_20261101",
-    channel: "WhatsApp",
-    consentTimestamp: "2026-11-01T09:14:22Z",
-    termsVersion: "v1.2-festive",
-    createdAt: "2026-11-01T09:15:00Z",
-    renewAt: "2026-12-01T09:15:00Z"
-  },
-  {
-    id: "sub_98a71f02",
-    msisdn: "+234 802 119 4432",
-    product: "SmartBiz",
-    planName: "Business Pro Tier",
-    duration: "30 Days",
-    amount: 1500,
-    currency: "NGN",
-    autoRenew: true,
-    operator: "Airtel Nigeria",
-    tenantCode: "TELEMAGIC",
-    status: "ACTIVE",
-    chargeRef: "chg_airtel_5521094",
-    idempotencyKey: "idem_sb_8021194432_20261102",
-    channel: "USSD",
-    consentTimestamp: "2026-11-02T14:20:10Z",
-    termsVersion: "v1.2-festive",
-    createdAt: "2026-11-02T14:21:00Z",
-    renewAt: "2026-12-02T14:21:00Z"
-  },
-  {
-    id: "sub_98a71f03",
-    msisdn: "+234 805 772 3019",
-    product: "BdayHype",
-    planName: "Celebrant 72-Hour Pass",
-    duration: "72 Hours",
-    amount: 350,
-    currency: "NGN",
-    autoRenew: false,
-    operator: "Glo Mobile",
-    tenantCode: "TELEMAGIC",
-    status: "ACTIVE",
-    chargeRef: "chg_glo_4102981",
-    idempotencyKey: "idem_bh_8057723019_20261120",
-    channel: "WhatsApp",
-    consentTimestamp: "2026-11-20T18:45:00Z",
-    termsVersion: "v1.2-festive",
-    createdAt: "2026-11-20T18:46:12Z",
-    renewAt: "2026-11-23T18:46:12Z"
-  },
-  {
-    id: "sub_98a71f04",
-    msisdn: "+234 809 332 1109",
-    product: "BdayHype",
-    planName: "Birthday 24-Hour Pass",
-    duration: "24 Hours",
-    amount: 150,
-    currency: "NGN",
-    autoRenew: false,
-    operator: "9mobile",
-    tenantCode: "TELEMAGIC",
-    status: "EXPIRED",
-    chargeRef: "chg_9mob_1092831",
-    idempotencyKey: "idem_bh_8093321109_20261118",
-    channel: "USSD",
-    consentTimestamp: "2026-11-18T08:12:00Z",
-    termsVersion: "v1.2-festive",
-    createdAt: "2026-11-18T08:13:05Z",
-    renewAt: "2026-11-19T08:13:05Z"
-  },
-  {
-    id: "sub_98a71f05",
-    msisdn: "+234 814 661 9081",
-    product: "NameTune",
-    planName: "Weekly Tune Pass",
-    duration: "7 Days",
-    amount: 200,
-    currency: "NGN",
-    autoRenew: true,
-    operator: "MTN Nigeria",
-    tenantCode: "TELEMAGIC",
-    status: "PENDING",
-    chargeRef: "chg_mtn_pending_001",
-    idempotencyKey: "idem_nt_8146619081_20261122",
-    channel: "WhatsApp",
-    consentTimestamp: "2026-11-22T12:01:00Z",
-    termsVersion: "v1.2-festive",
-    createdAt: "2026-11-22T12:02:18Z",
-    renewAt: "2026-11-29T12:02:18Z"
-  },
-  {
-    id: "sub_98a71f06",
-    msisdn: "+234 703 881 2290",
-    product: "SmartBiz",
-    planName: "Business Pro Tier",
-    duration: "30 Days",
-    amount: 1500,
-    currency: "NGN",
-    autoRenew: true,
-    operator: "MTN Nigeria",
-    tenantCode: "TELEMAGIC",
-    status: "FAILED",
-    chargeRef: "chg_mtn_insufficient_bal",
-    idempotencyKey: "idem_sb_7038812290_20261121",
-    channel: "USSD",
-    consentTimestamp: "2026-11-21T10:11:00Z",
-    termsVersion: "v1.2-festive",
-    createdAt: "2026-11-21T10:12:30Z",
-    renewAt: "2026-12-21T10:12:30Z"
-  }
-];
+// TODO: wire to the subscriptions API — the backend currently only exposes
+// per-subscriber subscription endpoints, no catalogue-wide list.
+const subscriptions: Subscription[] = [];
 
 const PAGE_SIZE = 8;
 const mono = "font-mono";
@@ -354,7 +235,7 @@ export default function SubscriptionsPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return MOCK_SUBSCRIPTIONS.filter((sub) => {
+    return subscriptions.filter((sub) => {
       if (statusFilter !== "ALL" && sub.status !== statusFilter) return false;
       if (productFilter !== "ALL" && sub.product !== productFilter) return false;
       if (!q) return true;
@@ -368,6 +249,13 @@ export default function SubscriptionsPage() {
   }, [query, statusFilter, productFilter]);
 
   const total = filtered.length;
+
+  const activeSubs = subscriptions.filter((s) => s.status === "ACTIVE");
+  const autoRenewPct = activeSubs.length
+    ? Math.round((activeSubs.filter((s) => s.autoRenew).length / activeSubs.length) * 100)
+    : 0;
+  const pendingCount = subscriptions.filter((s) => s.status === "PENDING").length;
+  const bdayhypeCount = activeSubs.filter((s) => s.product === "BdayHype").length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const current = Math.min(page, pages);
   const startIdx = (current - 1) * PAGE_SIZE;
@@ -417,8 +305,8 @@ export default function SubscriptionsPage() {
                 <CreditCard className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">412,890</p>
-            <p className="mt-1 text-[11px] text-teal-500">84.6% Auto-renewing</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">{activeSubs.length.toLocaleString()}</p>
+            <p className="mt-1 text-[11px] text-teal-500">{autoRenewPct}% Auto-renewing</p>
           </div>
 
           <div className={`p-4 ${card}`}>
@@ -428,8 +316,8 @@ export default function SubscriptionsPage() {
                 <Sparkles className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">₦14.2M</p>
-            <p className="mt-1 text-[11px] text-slate-400">98.4% SDP Confirmation</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">—</p>
+            <p className="mt-1 text-[11px] text-slate-400">Billing feed not connected</p>
           </div>
 
           <div className={`p-4 ${card}`}>
@@ -439,8 +327,8 @@ export default function SubscriptionsPage() {
                 <Clock className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">1,420</p>
-            <p className="mt-1 text-[11px] text-amber-500">In SDP Settlement Queue</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">{pendingCount.toLocaleString()}</p>
+            <p className="mt-1 text-[11px] text-amber-500">Awaiting activation</p>
           </div>
 
           <div className={`p-4 ${card}`}>
@@ -450,8 +338,8 @@ export default function SubscriptionsPage() {
                 <Calendar className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">840</p>
-            <p className="mt-1 text-[11px] text-slate-400">Active 24h & 72h overrides</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">{bdayhypeCount.toLocaleString()}</p>
+            <p className="mt-1 text-[11px] text-slate-400">Active 24h &amp; 72h passes</p>
           </div>
         </div>
 
@@ -573,6 +461,13 @@ export default function SubscriptionsPage() {
                     </td>
                   </tr>
                 ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-5 py-14 text-center text-xs text-slate-400 dark:text-slate-500">
+                      No subscriptions found{query || statusFilter !== "ALL" || productFilter !== "ALL" ? " for the current filters" : ""}.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -580,9 +475,15 @@ export default function SubscriptionsPage() {
           {/* Table Footer */}
           <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3 dark:border-white/[0.06] dark:bg-white/[0.015]">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Showing <span className="font-medium text-slate-700 dark:text-slate-200">{startIdx + 1}</span> to{" "}
-              <span className="font-medium text-slate-700 dark:text-slate-200">{Math.min(startIdx + rows.length, total)}</span> of{" "}
-              <span className="font-medium text-slate-700 dark:text-slate-200">{total}</span> subscriptions
+              {total === 0 ? (
+                "No subscriptions"
+              ) : (
+                <>
+                  Showing <span className="font-medium text-slate-700 dark:text-slate-200">{startIdx + 1}</span> to{" "}
+                  <span className="font-medium text-slate-700 dark:text-slate-200">{Math.min(startIdx + rows.length, total)}</span> of{" "}
+                  <span className="font-medium text-slate-700 dark:text-slate-200">{total}</span> subscriptions
+                </>
+              )}
             </p>
 
             {pages > 1 && (

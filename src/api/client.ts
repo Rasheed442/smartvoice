@@ -34,10 +34,12 @@ export async function apiClient<T>(
     }
   }
 
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+
   const config: RequestInit = {
     ...customConfig,
     headers: {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       Accept: "application/json",
       ...authHeader,
       ...headers,
@@ -45,7 +47,7 @@ export async function apiClient<T>(
   };
 
   if (body !== undefined) {
-    config.body = JSON.stringify(body);
+    config.body = isFormData ? (body as FormData) : JSON.stringify(body);
   }
 
   const response = await fetch(url, config);
