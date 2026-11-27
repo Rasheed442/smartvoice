@@ -721,10 +721,10 @@ function StatCard({ icon: Icon, label, value, hint, tone, delay, trend }: { icon
   const shown = useCountUp(value);
   const ref = useRef<HTMLDivElement>(null);
   const tones = {
-    violet: "bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300",
-    indigo: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300",
-    amber: "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300",
-    sky: "bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300",
+    violet: "bg-violet-50 text-violet-500 ring-violet-100 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/20",
+    indigo: "bg-indigo-50 text-indigo-500 ring-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/20",
+    amber: "bg-amber-50 text-amber-500 ring-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20",
+    sky: "bg-sky-50 text-sky-500 ring-sky-100 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/20",
   };
   const move = (e: ReactMouseEvent) => {
     const el = ref.current;
@@ -734,24 +734,26 @@ function StatCard({ icon: Icon, label, value, hint, tone, delay, trend }: { icon
     el.style.setProperty("--my", `${e.clientY - r.top}px`);
   };
   return (
-    <div ref={ref} onMouseMove={move} className={`${panel} mc-rise group relative overflow-hidden p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-22px_rgba(79,70,229,0.5)]`} style={{ animationDelay: `${delay}ms` }}>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(139,92,246,0.14), transparent 70%)" }} />
-      <div className="relative flex items-center gap-4">
-        <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${tones[tone]}`}>
-          <Icon className="h-5 w-5" />
+    <div ref={ref} onMouseMove={move} className={`${panel} mc-rise group relative overflow-hidden px-5 py-4 transition duration-300 hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-[0_16px_32px_-20px_rgba(79,70,229,0.45)] dark:hover:border-white/[0.12]`} style={{ animationDelay: `${delay}ms` }}>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(139,92,246,0.12), transparent 70%)" }} />
+      <div className="relative flex items-center gap-3.5">
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 transition-transform duration-300 group-hover:scale-105 ${tones[tone]}`}>
+          <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
         </span>
-        <div className="min-w-0">
-          <p className="text-[12px] text-slate-500 dark:text-slate-400">{label}</p>
-          <div className="mt-0.5 flex items-baseline gap-2">
-            <span className="text-[28px] font-semibold leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">{shown}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">{label}</p>
             {trend && (
-              <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-emerald-600 dark:text-emerald-400">
-                <TrendingUp className="h-3 w-3" />
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <TrendingUp className="h-3 w-3" strokeWidth={2.2} />
                 {trend}
               </span>
             )}
           </div>
-          <p className="mt-1 text-[11.5px] text-slate-400">{hint}</p>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-[26px] font-medium leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">{shown}</span>
+          </div>
+          <p className="mt-1.5 truncate text-[11.5px] text-slate-400 dark:text-slate-500">{hint}</p>
         </div>
       </div>
     </div>
@@ -1207,8 +1209,8 @@ function StyleModal({ onClose, onCreate, existing, initial }: { onClose: () => v
 }
 
 function EditTrackModal({ track, onClose, onSubmit }: { track: Track; onClose: () => void; onSubmit: (d: { title: string; description: string; bpm: number; key: string; loopable: boolean }) => void }) {
-  const [title, setTitle] = useState(track.title);
-  const [description, setDescription] = useState(track.description);
+  const [title] = useState(track.title);
+  const [description] = useState(track.description);
   const [bpm, setBpm] = useState(String(track.bpm));
   const [key, setKey] = useState(track.key || TRACK_KEYS[0]);
   const [loopable, setLoopable] = useState(track.loopable);
@@ -1229,8 +1231,8 @@ function EditTrackModal({ track, onClose, onSubmit }: { track: Track; onClose: (
             This track is active. The API requires it to be deactivated before metadata can be modified.
           </p>
         )}
-        <Field label="Title"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} /></Field>
-        <Field label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={`${inputCls} h-auto resize-none py-2.5`} /></Field>
+        {/* <Field label="Title"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} /></Field>
+        <Field label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={`${inputCls} h-auto resize-none py-2.5`} /></Field> */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="BPM"><input inputMode="numeric" value={bpm} onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))} className={inputCls} />{!bpmValid && <p className="mt-1.5 text-[11.5px] text-rose-500">BPM must be between 40 and 240.</p>}</Field>
           <Field label="Musical key">
@@ -1678,7 +1680,7 @@ export default function MusicCataloguePage() {
               <section className={`${panel} overflow-hidden`}>
                 <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                   <div>
-                    <h2 className="text-[15px] font-semibold">Recent tracks</h2>
+                    <h2 className="text-[17px] font-medium">Recent Tracks</h2>
                     <p className="mt-0.5 text-[12px] text-slate-400">Latest instrumental tracks added or updated in the catalogue.</p>
                   </div>
                   <button type="button" onClick={() => goToTracks()} className={`group inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10 ${focusRing}`}>
