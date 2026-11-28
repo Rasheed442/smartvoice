@@ -13,10 +13,15 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle, AlertTriangle, ArrowUpDown, AudioLines, Ban, Calendar, Check, CheckCircle2, ChevronDown,
+  AlertCircle, AlertTriangle, ArrowUpDown, AudioLines, Calendar, Check, CheckCircle2, ChevronDown,
   ChevronLeft, ChevronRight, Clock, Copy, Download, FileText, Loader2, MoreHorizontal, Music2, Pause,
   Play, Plus, RefreshCw, RotateCcw, Search, X, XCircle, type LucideIcon,
 } from "lucide-react";
+
+import { useCompositionJobs, useCompositionSummary, useCreateCompositionJob } from "@/hooks/use-audio-composition";
+import { getCompositionJobOutput } from "@/api/audio-composition";
+import { useMusicTracks } from "@/hooks/use-music-catalogue";
+import type { CompositionJob as ApiCompositionJob } from "@/types/audio-composition";
 
 type JobStatus = "Completed" | "Processing" | "Failed" | "Cancelled";
 type CompositionJob = {
@@ -24,16 +29,36 @@ type CompositionJob = {
   track: string; subtitle: string; duration: string; status: JobStatus; progress?: number; createdAt: string;
 };
 
-const initialJobs: CompositionJob[] = [
-  { id: "78dce631-cfc0-43fb-ae31-1f0a8e1b9c01", product: "NAME_TUNE", reason: "Customer Regeneration", track: "AFROBEATS_001", subtitle: "Afrobeats Instrumental 001", duration: "15.000 s", status: "Completed", createdAt: "2026-11-27 17:08:14" },
-  { id: "0d5a5dc1-70ea-4cc3-bf42-9e73f88c4a12", product: "NAME_TUNE", reason: "Customer Regeneration", track: "AFROBEATS_002", subtitle: "Afrobeats Instrumental 002", duration: "15.000 s", status: "Completed", createdAt: "2026-11-27 17:00:32" },
-  { id: "e77eb712-fc69-4456-a2a1-7ac31c90d713", product: "NAME_TUNE", reason: "Initial Generation", track: "AFROBEATS_002", subtitle: "Afrobeats Instrumental 002", duration: "15.000 s", status: "Completed", createdAt: "2026-11-27 16:51:52" },
-  { id: "91c0e8d2-2a6e-4c21-a9d4-3d7f5f9c2014", product: "NAME_TUNE", reason: "Customer Regeneration", track: "AFROBEATS_003", subtitle: "kulakovka afrobeat 277584", duration: "15.000 s", status: "Processing", progress: 62, createdAt: "2026-11-27 17:12:06" },
-  { id: "4c8f7e91-9b7a-4d1e-8a26-0c8a7b5d3015", product: "NAME_TUNE", reason: "Initial Generation", track: "AFROBEATS_001", subtitle: "Afrobeats Instrumental 001", duration: "15.000 s", status: "Failed", createdAt: "2026-11-27 16:40:19" },
-  { id: "b2a7c9e0-f3d4-4f57-8a21-6e9d0b4c5016", product: "NAME_TUNE", reason: "Customer Regeneration", track: "AFROBEATS_002", subtitle: "Afrobeats Instrumental 002", duration: "15.000 s", status: "Cancelled", createdAt: "2026-11-27 16:38:02" },
-  { id: "6f2d48a9-1c7e-4b8d-a3f1-5e9c2d7a6017", product: "NAME_TUNE", reason: "Initial Generation", track: "AFROBEATS_001", subtitle: "Afrobeats Instrumental 001", duration: "15.000 s", status: "Completed", createdAt: "2026-11-26 22:14:07" },
-  { id: "3d90e5f8-7a1b-4e0c-9f12-8b6d4a2e8018", product: "NAME_TUNE", reason: "Initial Generation", track: "AFROBEATS_002", subtitle: "Afrobeats Instrumental 002", duration: "15.000 s", status: "Completed", createdAt: "2026-11-26 21:57:33" },
-];
+const toUiStatus = (s: string): JobStatus =>
+  s === "COMPLETED" ? "Completed" : s === "FAILED" ? "Failed" : s === "CANCELLED" ? "Cancelled" : "Processing";
+
+const REASON_LABEL: Record<string, CompositionJob["reason"]> = {
+  INITIAL_GENERATION: "Initial Generation",
+  CUSTOMER_REGENERATION: "Customer Regeneration",
+};
+
+const fmtJobDate = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+};
+
+const toUiJob = (j: ApiCompositionJob, trackTitles: Map<string, string>): CompositionJob => {
+  const params = j.compositionParameters;
+  const trackCode = params?.musicTrackCode || j.musicTrackId || "—";
+  return {
+    id: j.id,
+    product: j.productCode || "—",
+    reason: REASON_LABEL[j.generationReason] ?? "Initial Generation",
+    track: trackCode,
+    subtitle: trackTitles.get(trackCode) ?? params?.musicKey ?? "",
+    duration: params?.compositionDurationMs ? `${(params.compositionDurationMs / 1000).toFixed(3)} s` : "—",
+    status: toUiStatus(j.status),
+    progress: j.status === "COMPLETED" || j.status === "FAILED" || j.status === "CANCELLED" ? undefined : j.progressPercentage,
+    createdAt: fmtJobDate(j.createdAt),
+  };
+};
 
 /* ───────── Tokens ───────── */
 const STATUS: Record<JobStatus, { v: string; icon: LucideIcon }> = {
@@ -101,11 +126,11 @@ function useCountUp(target: number, duration = 800) {
   const [v, setV] = useState(0);
   const prev = useRef(0);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setV(target); prev.current = target; return; }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const from = prev.current, start = performance.now();
     let raf = 0;
     const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / duration);
+      const p = reduced ? 1 : Math.min(1, (t - start) / duration);
       setV(Math.round(from + (target - from) * (1 - Math.pow(1 - p, 3))));
       if (p < 1) raf = requestAnimationFrame(tick); else prev.current = target;
     };
@@ -208,7 +233,10 @@ function Tab({ label, count, color, active, onClick, onHover, delay }: { label: 
 /* ───────── Page ───────── */
 export default function CompositionJobsPage() {
   const router = useRouter();
-  const [jobs, setJobs] = useState(initialJobs);
+  const jobsQuery = useCompositionJobs({ size: 100, sort: "createdAt,desc" });
+  const summaryQuery = useCompositionSummary();
+  const createJob = useCreateCompositionJob();
+  const tracksQuery = useMusicTracks();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All Statuses");
   const [product, setProduct] = useState("All Products");
@@ -219,7 +247,7 @@ export default function CompositionJobsPage() {
   const [pageSize, setPageSize] = useState(20);
   const [copiedId, setCopiedId] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [play, setPlay] = useState<{ id: string; p: number } | null>(null);
+  const [play, setPlay] = useState<{ id: string; p: number; dur: number } | null>(null);
   const [tick, setTick] = useState(0);
   const [spin, setSpin] = useState(false);
   const [toast, setToast] = useState("");
@@ -228,29 +256,39 @@ export default function CompositionJobsPage() {
 
   const say = (m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? "" : t)), 2400); };
 
-  /* Demo only: processing jobs advance and finish. Remove once wired to your API. */
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setJobs((js) => js.some((j) => j.status === "Processing")
-        ? js.map((j) => {
-            if (j.status !== "Processing") return j;
-            const p = Math.min(100, (j.progress ?? 0) + 2);
-            return p >= 100 ? { ...j, status: "Completed" as const, progress: undefined } : { ...j, progress: p };
-          })
-        : js);
-    }, 900);
-    return () => window.clearInterval(id);
-  }, []);
-  const processingNow = jobs.some((j) => j.status === "Processing");
-  const hadProcessing = useRef(true);
-  useEffect(() => { if (hadProcessing.current && !processingNow) say("A composition just finished mixing"); hadProcessing.current = processingNow; }, [processingNow]);
+  const apiJobs: ApiCompositionJob[] = useMemo(() => {
+    const d = jobsQuery.data;
+    return Array.isArray(d) ? d : d?.content ?? [];
+  }, [jobsQuery.data]);
 
-  /* Preview playback (simulated). Swap for a real <audio> element. */
+  const trackTitles = useMemo(() => {
+    const m = new Map<string, string>();
+    tracksQuery.data?.content?.forEach((t) => m.set(t.code, t.title));
+    return m;
+  }, [tracksQuery.data]);
+
+  const trackStyles = useMemo(() => {
+    const m = new Map<string, string>();
+    tracksQuery.data?.content?.forEach((t) => { if (t.style?.code) m.set(t.code, t.style.code); });
+    return m;
+  }, [tracksQuery.data]);
+
+  const jobs = useMemo(() => apiJobs.map((j) => toUiJob(j, trackTitles)), [apiJobs, trackTitles]);
+
+  /* Real audio preview: fetch the composed output, then play it. */
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const urlCache = useRef(new Map<string, string>());
   const playId = play?.id;
+  useEffect(() => () => { audioRef.current?.pause(); audioRef.current = null; }, []);
   useEffect(() => {
     if (!playId) return;
-    const t = window.setInterval(() => setPlay((x) => (x ? (x.p + 0.1 / PREVIEW_SEC >= 1 ? null : { ...x, p: x.p + 0.1 / PREVIEW_SEC }) : x)), 100);
-    return () => window.clearInterval(t);
+    const audio = audioRef.current;
+    if (!audio) return;
+    const onTime = () => setPlay((x) => (x && x.id === playId ? { ...x, p: audio.duration ? audio.currentTime / audio.duration : 0, dur: audio.duration || x.dur } : x));
+    const onEnd = () => { setPlay(null); audioRef.current = null; };
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("ended", onEnd);
+    return () => { audio.removeEventListener("timeupdate", onTime); audio.removeEventListener("ended", onEnd); };
   }, [playId]);
 
   useEffect(() => {
@@ -262,7 +300,16 @@ export default function CompositionJobsPage() {
   }, [menu]);
 
   const n = (s: JobStatus) => jobs.filter((j) => j.status === s).length;
-  const counts = { total: jobs.length, completed: n("Completed"), processing: n("Processing"), failed: n("Failed"), cancelled: n("Cancelled") };
+  const sum = summaryQuery.data;
+  const counts = sum
+    ? {
+        total: sum.totalJobs,
+        completed: sum.completedJobs,
+        processing: sum.pendingJobs + sum.processingJobs + sum.retryPendingJobs,
+        failed: sum.failedJobs,
+        cancelled: sum.cancelledJobs,
+      }
+    : { total: jobs.length, completed: n("Completed"), processing: n("Processing"), failed: n("Failed"), cancelled: n("Cancelled") };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -291,10 +338,81 @@ export default function CompositionJobsPage() {
   const pick = (set: (v: string) => void) => (v: string) => { set(v); bump(); };
   const reset = () => { setSearch(""); setStatus("All Statuses"); setProduct("All Products"); setStyle("All Music Styles"); setReason("All Reasons"); bump(); };
   const copyId = async (id: string) => { try { await navigator.clipboard.writeText(id); setCopiedId(id); say("Job ID copied"); window.setTimeout(() => setCopiedId(""), 1400); } catch { setCopiedId(""); } };
-  const refresh = () => { setSpin(true); setTick((t) => t + 1); window.setTimeout(() => setSpin(false), 800); };
-  const cancelJob = (id: string) => { setJobs((js) => js.map((j) => (j.id === id ? { ...j, status: "Cancelled" as const, progress: undefined } : j))); say("Job cancelled"); };
+  const refresh = () => { setSpin(true); jobsQuery.refetch(); window.setTimeout(() => setSpin(false), 800); };
   const toggleSel = (id: string) => setSel((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
-  const togglePlay = (id: string) => setPlay((x) => (x?.id === id ? null : { id, p: 0 }));
+
+  const togglePlay = async (id: string) => {
+    if (play?.id === id) {
+      audioRef.current?.pause();
+      audioRef.current = null;
+      setPlay(null);
+      return;
+    }
+    const job = jobs.find((j) => j.id === id);
+    if (!job || job.status !== "Completed") return;
+    audioRef.current?.pause();
+    let url = urlCache.current.get(id);
+    if (!url) {
+      try {
+        const out = await getCompositionJobOutput(id);
+        url = out.mediaUrl;
+        urlCache.current.set(id, url);
+      } catch {
+        say("Couldn't load the audio preview");
+        return;
+      }
+    }
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    setPlay({ id, p: 0, dur: 0 });
+    audio.play().catch(() => { setPlay(null); audioRef.current = null; say("Playback was blocked by the browser"); });
+  };
+
+  const seekPlay = (p: number) => {
+    const audio = audioRef.current;
+    const clamped = Math.min(0.99, Math.max(0, p));
+    if (audio?.duration) audio.currentTime = clamped * audio.duration;
+    setPlay((x) => (x ? { ...x, p: clamped } : x));
+  };
+
+  const downloadJob = async (id: string) => {
+    try {
+      const out = await getCompositionJobOutput(id);
+      const a = document.createElement("a");
+      a.href = out.mediaUrl;
+      a.download = out.mediaFileName || `${id}.${out.fileFormat?.toLowerCase() || "wav"}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      say("Download started");
+    } catch {
+      say("Download failed");
+    }
+  };
+
+  const regenerate = async (id: string) => {
+    const aj = apiJobs.find((x) => x.id === id);
+    if (!aj) return;
+    const styleCode = trackStyles.get(aj.compositionParameters?.musicTrackCode ?? "");
+    if (!styleCode) {
+      say("Couldn't resolve the music style for this job");
+      return;
+    }
+    try {
+      await createJob.mutateAsync({
+        conversationId: aj.conversationId,
+        sourceAudioArtifactId: aj.sourceAudioArtifactId,
+        styleSelection: styleCode,
+        profileCode: aj.compositionParameters?.profileCode ?? null,
+        previousCompositionJobId: aj.id,
+        generationReason: "CUSTOMER_REGENERATION",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      say("Regeneration queued");
+    } catch {
+      say("Failed to queue regeneration");
+    }
+  };
 
   const sentence = `${counts.completed} of ${counts.total} compositions are ready to download${counts.processing ? `, ${counts.processing} ${counts.processing === 1 ? "is" : "are"} mixing now` : ""}${counts.failed ? `, and ${counts.failed} needs a look` : ""}.`;
   const tabs: [string, number, string, string][] = [
@@ -306,6 +424,37 @@ export default function CompositionJobsPage() {
   ];
   const segs = [["Completed", counts.completed, "--ok"], ["Processing", counts.processing, "--run"], ["Failed", counts.failed, "--bad"], ["Cancelled", counts.cancelled, "--off"]] as const;
   let rowIndex = 0;
+
+  const productOptions = ["All Products", ...new Set(jobs.map((j) => j.product).filter((p) => p && p !== "—"))];
+  const styleOptions = ["All Music Styles", ...new Set(jobs.map((j) => j.track.split("_")[0]).filter((s) => s && s !== "—"))];
+  const dateRange = useMemo(() => {
+    if (!jobs.length) return "";
+    const ds = jobs.map((j) => j.createdAt.slice(0, 10)).sort();
+    return `${ds[0]} – ${ds[ds.length - 1]}`;
+  }, [jobs]);
+
+  if (jobsQuery.isLoading) {
+    return (
+      <div className="cj relative grid min-h-full place-items-center px-4 py-32">
+        <style dangerouslySetInnerHTML={{ __html: CSS }} />
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+      </div>
+    );
+  }
+
+  if (jobsQuery.isError) {
+    return (
+      <div className="cj relative grid min-h-full place-items-center px-4 py-32">
+        <style dangerouslySetInnerHTML={{ __html: CSS }} />
+        <div className="flex flex-col items-center text-center">
+          <AlertCircle className="h-10 w-10 text-[var(--bad)]" />
+          <p className="mt-4 text-[15px] font-medium">Failed to load composition jobs</p>
+          <p className="mt-1 text-[13px] text-[var(--mute)]">{jobsQuery.error instanceof Error ? jobsQuery.error.message : "Something went wrong"}</p>
+          <button type="button" onClick={() => jobsQuery.refetch()} className={`mt-5 h-10 rounded-full bg-indigo-600 px-5 text-[13px] font-medium text-white hover:bg-indigo-700 ${focus}`}>Try again</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="cj relative min-h-full overflow-hidden px-4 pb-28 pt-6 sm:px-6 xl:px-8">
@@ -328,7 +477,7 @@ export default function CompositionJobsPage() {
               <h1 className={`mt-3 text-[34px] font-normal leading-[1.08] tracking-[-0.02em] sm:text-[42px] ${serif}`}>Composition jobs</h1>
               <p className="mt-4 max-w-[52ch] text-[15px] leading-relaxed text-[var(--mute)]">{sentence} Speech and music, blended and tracked from queue to download.</p>
             </div>
-            <button type="button" className={`group inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 pl-5 pr-6 text-[14px] font-medium text-white shadow-[0_10px_24px_-10px_rgba(79,70,229,0.8)] transition duration-300 hover:-translate-y-px hover:shadow-[0_14px_28px_-10px_rgba(79,70,229,0.9)] active:translate-y-0 active:scale-[0.98] ${focus}`}>
+            <button type="button" onClick={() => router.push("/audio-composition/create")} className={`group inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 pl-5 pr-6 text-[14px] font-medium text-white shadow-[0_10px_24px_-10px_rgba(79,70,229,0.8)] transition duration-300 hover:-translate-y-px hover:shadow-[0_14px_28px_-10px_rgba(79,70,229,0.9)] active:translate-y-0 active:scale-[0.98] ${focus}`}>
               <span className="grid h-6 w-6 place-items-center rounded-full bg-white/20 text-white transition-transform duration-500 group-hover:rotate-180"><Plus className="h-3.5 w-3.5" /></span>
               Create composition
             </button>
@@ -357,10 +506,10 @@ export default function CompositionJobsPage() {
             <input value={search} onChange={(e) => { setSearch(e.target.value); bump(); }} placeholder="Search by job ID or idempotency key" className={`h-10 w-full rounded-full border border-[var(--line)] bg-[var(--paper)] pl-10 pr-4 text-[13px] transition placeholder:text-[var(--mute)] hover:border-[var(--mute)]/40 focus:border-[var(--accent)] ${focus}`} />
           </label>
           <Dropdown label="Status" value={status} options={["All Statuses", "Completed", "Processing", "Failed", "Cancelled"]} onChange={pick(setStatus)} />
-          <Dropdown label="Product" value={product} options={["All Products", "NAME_TUNE"]} onChange={pick(setProduct)} />
-          <Dropdown label="Music style" value={style} options={["All Music Styles", "Afrobeats"]} onChange={pick(setStyle)} />
+          <Dropdown label="Product" value={product} options={productOptions} onChange={pick(setProduct)} />
+          <Dropdown label="Music style" value={style} options={styleOptions} onChange={pick(setStyle)} />
           <Dropdown label="Reason" value={reason} options={["All Reasons", "Initial Generation", "Customer Regeneration"]} onChange={pick(setReason)} />
-          <span className="hidden h-10 items-center gap-2 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 text-[13px] xl:inline-flex"><Calendar className="h-4 w-4 text-[var(--mute)]" /><span className="tabular-nums">2026-11-20 – 2026-11-27</span></span>
+          {dateRange && <span className="hidden h-10 items-center gap-2 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 text-[13px] xl:inline-flex"><Calendar className="h-4 w-4 text-[var(--mute)]" /><span className="tabular-nums">{dateRange}</span></span>}
           <div className="ml-auto flex items-center gap-1">
             {dirty && <button type="button" onClick={reset} className={`cj-pop inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] text-[var(--mute)] transition hover:text-[var(--ink)] ${focus}`}><RotateCcw className="h-3.5 w-3.5" />Reset</button>}
             <button type="button" onClick={refresh} aria-label="Refresh jobs" className={`grid h-10 w-10 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--paper)] hover:text-[var(--ink)] ${focus}`}><RefreshCw className={`h-4 w-4 ${spin ? "animate-spin text-[var(--accent)]" : ""}`} /></button>
@@ -405,7 +554,7 @@ export default function CompositionJobsPage() {
                         <div className={`group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2.5 py-2 transition-colors duration-300 ${COLS} ${on || picked ? "" : "hover:bg-[var(--paper)]"}`} style={on ? { background: soft("--accent", 9) } : picked ? { background: soft("--accent", 6) } : undefined}>
                           {/* Cover */}
                           <div className="group/cover relative">
-                            <button type="button" disabled={!ok} onClick={() => togglePlay(j.id)} aria-label={on ? `Pause ${j.track}` : `Play ${j.track}`} className={`relative block rounded-xl ${focus} disabled:cursor-default`}>
+                            <button type="button" disabled={!ok} onClick={() => void togglePlay(j.id)} aria-label={on ? `Pause ${j.track}` : `Play ${j.track}`} className={`relative block rounded-xl ${focus} disabled:cursor-default`}>
                               <Cover job={j} playing={on} size={44} />
                               {ok && !on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/35 text-white opacity-0 transition-opacity duration-300 group-hover/cover:opacity-100"><Play className="ml-0.5 h-4 w-4 fill-current" /></span>}
                               {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/40 text-white opacity-0 transition-opacity group-hover/cover:opacity-100"><Pause className="h-4 w-4 fill-current" /></span>}
@@ -451,7 +600,7 @@ export default function CompositionJobsPage() {
 
                           {/* Actions */}
                           <div className="flex items-center justify-end gap-1">
-                            {ok && <button type="button" onClick={() => say("Download started")} aria-label="Download" title="Download" className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><Download className="h-3.5 w-3.5" /></button>}
+                            {ok && <button type="button" onClick={() => void downloadJob(j.id)} aria-label="Download" title="Download" className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><Download className="h-3.5 w-3.5" /></button>}
                             {j.status === "Failed" && <button type="button" className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11.5px] font-medium transition hover:brightness-95 ${focus}`} style={{ background: soft("--bad", 13), color: "var(--bad)" }}><AlertTriangle className="h-3 w-3" />View error</button>}
                             {j.status === "Cancelled" && <button type="button" onClick={() => router.push(`/audio-composition/jobs/${j.id}`)} className={`inline-flex h-8 items-center gap-1 rounded-full border border-[var(--line)] px-3 text-[11.5px] font-medium transition hover:bg-[var(--soft)] ${focus}`}><FileText className="h-3 w-3" />View details</button>}
                             <button type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu?.id === j.id} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu?.id === j.id ? null : { id: j.id, top: r.bottom + 150 > window.innerHeight ? r.top - 140 : r.bottom + 6, left: Math.max(8, r.right - 192) }); }} className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><MoreHorizontal className="h-3.5 w-3.5" /></button>
@@ -467,9 +616,11 @@ export default function CompositionJobsPage() {
             {visible.length === 0 && (
               <div className="grid place-items-center rounded-3xl border border-dashed border-[var(--line)] px-6 py-20 text-center">
                 <span className="grid h-14 w-14 place-items-center rounded-full" style={{ background: soft("--accent", 12), color: "var(--accent)" }}><Music2 className="h-6 w-6" /></span>
-                <p className={`mt-5 text-[22px] ${serif}`}>No compositions match</p>
-                <p className="mt-1.5 max-w-[34ch] text-[13.5px] text-[var(--mute)]">Try a different search, or clear the filters to see every job.</p>
-                <button type="button" onClick={reset} className={`mt-5 h-10 rounded-full bg-indigo-600 px-5 text-[13px] font-medium text-white hover:bg-indigo-700 ${focus}`}>Clear filters</button>
+                <p className={`mt-5 text-[22px] ${serif}`}>{dirty ? "No compositions match" : "No composition jobs yet"}</p>
+                <p className="mt-1.5 max-w-[34ch] text-[13.5px] text-[var(--mute)]">{dirty ? "Try a different search, or clear the filters to see every job." : "Jobs you create will appear here once mixing begins."}</p>
+                {dirty
+                  ? <button type="button" onClick={reset} className={`mt-5 h-10 rounded-full bg-indigo-600 px-5 text-[13px] font-medium text-white hover:bg-indigo-700 ${focus}`}>Clear filters</button>
+                  : <button type="button" onClick={() => router.push("/audio-composition/create")} className={`mt-5 h-10 rounded-full bg-indigo-600 px-5 text-[13px] font-medium text-white hover:bg-indigo-700 ${focus}`}>Create composition</button>}
               </div>
             )}
           </div>
@@ -498,11 +649,11 @@ export default function CompositionJobsPage() {
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13.5px] font-medium">{playing.track}</p>
             <div className="mt-1.5 flex items-center gap-2.5">
-              <span className="w-8 text-[11px] tabular-nums opacity-60">{mmss(play.p * PREVIEW_SEC)}</span>
+              <span className="w-8 text-[11px] tabular-nums opacity-60">{mmss(play.p * (play.dur || PREVIEW_SEC))}</span>
               <div className="min-w-0 flex-1">
-                <Wave seed={playing.id} bars={44} height={20} progress={play.p} idle="rgba(255,255,255,0.22)" fill="#A5B4FC" onSeek={(p) => setPlay({ id: playing.id, p: Math.min(0.99, Math.max(0, p)) })} />
+                <Wave seed={playing.id} bars={44} height={20} progress={play.p} idle="rgba(255,255,255,0.22)" fill="#A5B4FC" onSeek={seekPlay} />
               </div>
-              <span className="w-8 text-right text-[11px] tabular-nums opacity-60">{mmss(PREVIEW_SEC)}</span>
+              <span className="w-8 text-right text-[11px] tabular-nums opacity-60">{mmss(play.dur || PREVIEW_SEC)}</span>
             </div>
           </div>
           <button type="button" onClick={() => setPlay(null)} aria-label="Pause preview" className={`grid h-10 w-10 place-items-center rounded-full bg-white text-[#14122B] transition active:scale-90 ${focus}`}><Pause className="h-4 w-4 fill-current" /></button>
@@ -515,8 +666,7 @@ export default function CompositionJobsPage() {
         const j = jobs.find((x) => x.id === menu.id);
         const items: { label: string; icon: LucideIcon; danger?: boolean; run: () => void }[] = [
           { label: "View details", icon: FileText, run: () => j && router.push(`/audio-composition/jobs/${j.id}`) },
-          { label: "Regenerate", icon: RotateCcw, run: () => say("Regeneration queued") },
-          { label: "Cancel job", icon: Ban, danger: true, run: () => (j?.status === "Processing" ? cancelJob(menu.id) : say("Only processing jobs can be cancelled")) },
+          { label: "Regenerate", icon: RotateCcw, run: () => void regenerate(menu.id) },
         ];
         return (
           <div className="cj fixed inset-0 z-[60] !bg-transparent" onMouseDown={() => setMenu(null)}>

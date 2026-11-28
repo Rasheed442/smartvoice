@@ -12,44 +12,37 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft, AudioLines, Braces, Calendar, Check, CheckCircle2, Copy, Download, FileAudio, FileText, Gauge,
   GitBranch, HardDrive, Hash, Headphones, Info, Layers, Loader2, Mic, MoreVertical, Music2, Package, Pause,
   Play, RefreshCw, ScrollText, SlidersHorizontal, Timer, Volume2, VolumeX, X, Ban, XCircle, AlertCircle, type LucideIcon,
 } from "lucide-react";
 
+import { useCompositionJob, useCompositionJobOutput } from "@/hooks/use-audio-composition";
+import type { CompositionJob, ComposedAudioOutput } from "@/types/audio-composition";
+import { useToast } from "@/components/toast";
+
 /* Point these at your real paths */
 const ROUTES = { jobs: "/audio-composition/jobs" };
 
-/* ───────── Sample data (replace with your API) ───────── */
+/* ───────── Sample data removed - using API hooks ───────── */
+// Map API status to UI status
 type JobStatus = "Completed" | "Processing" | "Failed" | "Cancelled";
-const JOB = {
-  status: "Completed" as JobStatus,
-  idempotencyKey: "nametune-composition-test-003",
-  reason: "CUSTOMER_REGENERATION",
-  createdAt: "2026-11-27 17:08:14",
-  completedAt: "2026-11-27 17:08:25",
-  product: "NAME_TUNE",
-  profile: "NAMETUNE_DEFAULT (v1)",
-  style: "AFROBEATS",
-  track: { code: "AFROBEATS_001", title: "Afrobeats Instrumental 001", bpm: 110, key: "C Minor", seconds: 60 },
-  speech: { id: "9ff906be-f5ac-4e06-8ce7-9943937b2466", seconds: 5.544, format: "MP3", size: "44 KB", kind: "AI_GENERATED_SPEECH", voice: "AI Generated" },
-  output: { id: "c5f1fbe0664d497baa70b2aab79e3acd", seconds: 15, format: "MP3", size: "241 KB", kind: "COMPOSED_AUDIO", bytes: 241205, checksum: "bea085068b27220ef644c51e319b0f9620c5e3357dbb7127750cf063d6ef8ee9" },
-  tech: { sampleRate: 44100, channels: "2 (Stereo)", bitrate: 128 },
-  duck: { on: true, db: -12, ratio: 6, threshold: 0.05, attack: 20, release: 300 },
-  timing: { intro: 1500, speechStart: 3000, fadeIn: 500, fadeOut: 2000, outro: 2000, target: 15000, max: 30000 },
-  loudness: { lufs: -16, truePeak: -1.5, musicGain: -12, speechGain: 0 },
-  attempt: 1,
-};
+function mapJobStatus(status: CompositionJob["status"]): JobStatus {
+  switch (status) {
+    case "COMPLETED": return "Completed";
+    case "PROCESSING":
+    case "PENDING":
+    case "RETRY_PENDING": return "Processing";
+    case "FAILED": return "Failed";
+    case "CANCELLED": return "Cancelled";
+    default: return "Processing";
+  }
+}
 
-const LOGS = [
-  ["17:08:14", "info", "Job accepted and queued"],
-  ["17:08:15", "info", "Fetched source speech artifact 9ff906be (5.544 s)"],
-  ["17:08:16", "info", "Loaded instrumental AFROBEATS_001, looping to 15.000 s"],
-  ["17:08:18", "info", "Applied ducking: −12.0 dB, ratio 6.0:1"],
-  ["17:08:22", "info", "Normalised to −16.00 LUFS (true peak −1.50 dB)"],
-  ["17:08:25", "info", "Encoded MP3 128 kbps, stored output artifact c5f1fbe0"],
-];
+// Logs will need to come from a separate endpoint (not in Postman collection)
+const LOGS: [string, string, string][] = [];
 
 /* ───────── Tokens ───────── */
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50";
@@ -185,7 +178,7 @@ function CopyBtn({ text, label, onCopy }: { text: string; label: string; onCopy:
 }
 
 /* ───────── Overview pieces ───────── */
-function Timeline({ playhead }: { playhead: number }) {
+function Timeline({ playhead, JOB }: { playhead: number; JOB: any }) {
   const T = JOB.timing, total = T.target;
   const speechMs = Math.round(JOB.speech.seconds * 1000);
   const speechEnd = T.speechStart + speechMs;
@@ -220,7 +213,7 @@ function Timeline({ playhead }: { playhead: number }) {
   );
 }
 
-function Lineage({ onCopy, large }: { onCopy: (t: string, m: string) => void; large?: boolean }) {
+function Lineage({ onCopy, large, JOB }: { onCopy: (t: string, m: string) => void; large?: boolean; JOB: any }) {
   const nodes = [
     { icon: Mic, title: "Source Audio Artifact", id: JOB.speech.id, meta: [JOB.speech.kind, s3(JOB.speech.seconds * 1000), `${JOB.speech.format} (${JOB.speech.size})`] },
     { icon: Music2, title: "Composition Job (This Job)", id: "78dce631-cfc0-43fb-8aa5-bf3089cab8b6", meta: [JOB.reason, `Attempt: ${JOB.attempt}`, JOB.track.code], status: true },
@@ -262,7 +255,7 @@ function Tile({ icon: I, label, value, sub, copy, onCopy, className = "", mono }
   );
 }
 
-function SummaryRows() {
+function SummaryRows({ JOB }: { JOB: any }) {
   const rows: [LucideIcon, string, string][] = [
     [Package, "Product Code", JOB.product], [Layers, "Composition Profile", JOB.profile], [FileText, "Style / Resolved Style", JOB.style],
     [Music2, "Music Track", `${JOB.track.code} — ${JOB.track.title}`], [Gauge, "BPM / Musical Key", `${JOB.track.bpm} BPM / ${JOB.track.key}`],
@@ -281,7 +274,7 @@ function SummaryRows() {
 }
 
 /* ───────── Other tabs ───────── */
-function ParametersTab() {
+function ParametersTab({ JOB }: { JOB: any }) {
   const groups: [string, [string, string][]][] = [
     ["Ducking", [["Enabled", JOB.duck.on ? "Yes" : "No"], ["Reduction", `${JOB.duck.db.toFixed(1)} dB`], ["Ratio", `${JOB.duck.ratio.toFixed(2)} : 1`], ["Threshold", JOB.duck.threshold.toFixed(5)], ["Attack", `${JOB.duck.attack} ms`], ["Release", `${JOB.duck.release} ms`]]],
     ["Timing", [["Intro", s3(JOB.timing.intro)], ["Speech starts", s3(JOB.timing.speechStart)], ["Fade in", s3(JOB.timing.fadeIn)], ["Fade out", s3(JOB.timing.fadeOut)], ["Outro", s3(JOB.timing.outro)]]],
@@ -299,7 +292,7 @@ function ParametersTab() {
   );
 }
 
-function ArtifactsTab({ onCopy, say }: { onCopy: (t: string, m: string) => void; say: (m: string) => void }) {
+function ArtifactsTab({ onCopy, say, JOB }: { onCopy: (t: string, m: string) => void; say: (m: string) => void; JOB: any }) {
   const items = [
     { icon: Mic, title: "Source speech", id: JOB.speech.id, kind: JOB.speech.kind, dur: s3(JOB.speech.seconds * 1000), fmt: `${JOB.speech.format}, ${JOB.speech.size}` },
     { icon: Music2, title: "Instrumental", id: JOB.track.code, kind: "MUSIC_TRACK", dur: s3(JOB.track.seconds * 1000), fmt: `${JOB.track.bpm} BPM, ${JOB.track.key}` },
@@ -318,14 +311,14 @@ function ArtifactsTab({ onCopy, say }: { onCopy: (t: string, m: string) => void;
   );
 }
 
-function RawJson({ onCopy, id }: { onCopy: (t: string, m: string) => void; id: string }) {
+function RawJson({ onCopy, id, JOB }: { onCopy: (t: string, m: string) => void; id: string; JOB: any }) {
   const json = useMemo(() => JSON.stringify({
     id, status: JOB.status.toUpperCase(), product: JOB.product, idempotencyKey: JOB.idempotencyKey, generationReason: JOB.reason, attempt: JOB.attempt,
     createdAt: JOB.createdAt.replace(" ", "T") + "Z", completedAt: JOB.completedAt.replace(" ", "T") + "Z",
     sourceArtifactId: JOB.speech.id, outputArtifactId: JOB.output.id, musicTrack: JOB.track.code, profile: JOB.profile,
     parameters: { ducking: JOB.duck, timing: JOB.timing, loudness: JOB.loudness, output: { format: JOB.output.format, bitrateKbps: JOB.tech.bitrate, sampleRateHz: JOB.tech.sampleRate, channels: 2 } },
     result: { durationMs: JOB.output.seconds * 1000, sizeBytes: JOB.output.bytes, checksumSha256: JOB.output.checksum },
-  }, null, 2), [id]);
+  }, null, 2), [id, JOB]);
   const html = useMemo(() => json.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+\.?\d*)/g, (m, str, colon, lit, num) => {
     if (str) return colon ? `<span style="color:var(--accent)">${str}</span>${colon}` : `<span style="color:var(--ok)">${str}</span>`;
     if (lit) return `<span style="color:var(--violet)">${lit}</span>`;
@@ -345,18 +338,73 @@ const TABS: { id: string; label: string; icon: LucideIcon }[] = [
 ];
 
 export default function JobDetailsPage({ params }: { params: { id: string } }) {
-  const jobId = params?.id || "78dce631-cfc0-43fb-8aa5-bf3089cab8b6";
+  const router = useRouter();
+  const { toast } = useToast();
+  const jobId = params?.id || "";
   const [tab, setTab] = useState("overview");
   const [logs, setLogs] = useState(false);
   const [regen, setRegen] = useState(false);
-  const [toast, setToast] = useState("");
-  const main = usePlayback(JOB.output.seconds, "main");
+  const [toastMsg, setToastMsg] = useState("");
+  
+  const { data: job, isLoading: jobLoading, error: jobError } = useCompositionJob(jobId);
+  const { data: output, isLoading: outputLoading } = useCompositionJobOutput(jobId);
+  
+  const main = usePlayback(output?.durationMs ? output.durationMs / 1000 : 15, jobId);
 
-  const say = (m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? "" : t)), 2400); };
+  const say = (m: string) => { setToastMsg(m); window.setTimeout(() => setToastMsg((t) => (t === m ? "" : t)), 2400); };
   const copy = async (text: string, msg: string) => { try { await navigator.clipboard.writeText(text); say(msg); } catch { say("Couldn't copy"); } };
   const regenerate = () => { setRegen(true); window.setTimeout(() => { setRegen(false); say("Regeneration queued"); }, 1200); };
-  const st = STATUS[JOB.status], StIcon = st.icon;
+  
+  // Map API data to UI format
+  const uiStatus = job ? mapJobStatus(job.status) : "Processing";
+  const st = STATUS[uiStatus], StIcon = st.icon;
   const menu = (name: string) => [{ label: "Download", icon: Download, run: () => say("Download started") }, { label: "Copy link", icon: Copy, run: () => copy(`${name}`, "Link copied") }];
+
+  if (jobLoading) {
+    return (
+      <div className="cd flex min-h-[600px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+      </div>
+    );
+  }
+
+  if (jobError || !job) {
+    return (
+      <div className="cd flex min-h-[600px] flex-col items-center justify-center">
+        <AlertCircle className="h-12 w-12 text-[var(--bad)]" />
+        <p className="mt-4 text-[var(--mute)]">Failed to load job details</p>
+        <Link href={ROUTES.jobs} className={outlineBtn}>Back to jobs</Link>
+      </div>
+    );
+  }
+
+  // Build UI data from API response
+  const JOB = {
+    status: uiStatus,
+    idempotencyKey: job.idempotencyKey,
+    reason: job.generationReason,
+    createdAt: job.createdAt.slice(0, 16).replace("T", " "),
+    completedAt: job.completedAt ? job.completedAt.slice(0, 16).replace("T", " ") : "",
+    product: job.productCode,
+    profile: job.compositionParameters.profileCode,
+    style: job.compositionParameters.settings.profileCode,
+    track: { code: job.compositionParameters.musicTrackCode || "", title: "", bpm: job.compositionParameters.musicBpm || 0, key: job.compositionParameters.musicKey || "", seconds: 60 },
+    speech: { id: job.sourceAudioArtifactId, seconds: job.compositionParameters.speechDurationMs / 1000, format: "MP3", size: "Unknown", kind: "AI_GENERATED_SPEECH", voice: "AI Generated" },
+    output: output ? {
+      id: output.artifactId,
+      seconds: output.durationMs / 1000,
+      format: output.fileFormat.toUpperCase(),
+      size: `${(output.mediaSize / 1024).toFixed(0)} KB`,
+      kind: "COMPOSED_AUDIO",
+      bytes: output.mediaSize,
+      checksum: output.checksumSha256,
+    } : { id: "", seconds: 0, format: "", size: "", kind: "COMPOSED_AUDIO", bytes: 0, checksum: "" },
+    tech: { sampleRate: output?.sampleRate || 44100, channels: output?.channels === 2 ? "2 (Stereo)" : "1 (Mono)", bitrate: output?.bitrateKbps || 128 },
+    duck: { on: job.compositionParameters.duckingEnabled, db: job.compositionParameters.musicGainDb, ratio: job.compositionParameters.duckingRatio, threshold: job.compositionParameters.duckingThreshold, attack: job.compositionParameters.duckingAttackMs, release: job.compositionParameters.duckingReleaseMs },
+    timing: { intro: job.compositionParameters.introDurationMs, speechStart: 0, fadeIn: job.compositionParameters.fadeInMs, fadeOut: job.compositionParameters.fadeOutMs, outro: job.compositionParameters.outroDurationMs, target: job.compositionParameters.targetDurationMs, max: job.compositionParameters.maximumDurationMs },
+    loudness: { lufs: job.compositionParameters.targetLoudnessLufs, truePeak: job.compositionParameters.truePeakDb, musicGain: job.compositionParameters.musicGainDb, speechGain: job.compositionParameters.speechGainDb },
+    attempt: job.attemptCount,
+  };
 
   return (
     <div className="cd relative min-h-full px-4 py-4 xl:px-5">
@@ -426,7 +474,7 @@ export default function JobDetailsPage({ params }: { params: { id: string } }) {
                   <Card title={`Source Speech (${JOB.speech.voice})`} delay={40}><Player seed={JOB.speech.id} seconds={JOB.speech.seconds} name="source speech" menu={menu("source-speech")} /></Card>
                   <Card title={`Instrumental (${JOB.track.code})`} delay={80}><Player seed={JOB.track.code} seconds={60} name="instrumental" menu={menu("instrumental")} /></Card>
                 </div>
-                <Card title={`Arrangement Timeline (${(JOB.timing.target / 1000).toFixed(2)} s)`} delay={120}><Timeline playhead={main.p} /></Card>
+                <Card title={`Arrangement Timeline (${(JOB.timing.target / 1000).toFixed(2)} s)`} delay={120}><Timeline playhead={main.p} JOB={JOB} /></Card>
                 <Card title="Technical Metadata" delay={160}>
                   <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                     <Tile icon={Timer} label="Duration" value={s3(JOB.output.seconds * 1000)} />
@@ -440,15 +488,15 @@ export default function JobDetailsPage({ params }: { params: { id: string } }) {
                 </Card>
               </div>
               <div className="min-w-0 space-y-4">
-                <Card title="Job Lineage" delay={60}><Lineage onCopy={copy} /></Card>
-                <Card title="Composition Summary" delay={120}><SummaryRows /></Card>
+                <Card title="Job Lineage" delay={60}><Lineage onCopy={copy} JOB={JOB} /></Card>
+                <Card title="Composition Summary" delay={120}><SummaryRows JOB={JOB} /></Card>
               </div>
             </div>
           )}
-          {tab === "parameters" && <ParametersTab />}
-          {tab === "artifacts" && <ArtifactsTab onCopy={copy} say={say} />}
-          {tab === "lineage" && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]"><Card title="Job Lineage"><Lineage onCopy={copy} large /></Card><Card title="Composition Summary"><SummaryRows /></Card></div>}
-          {tab === "json" && <RawJson onCopy={copy} id={jobId} />}
+          {tab === "parameters" && <ParametersTab JOB={JOB} />}
+          {tab === "artifacts" && <ArtifactsTab onCopy={copy} say={say} JOB={JOB} />}
+          {tab === "lineage" && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]"><Card title="Job Lineage"><Lineage onCopy={copy} large JOB={JOB} /></Card><Card title="Composition Summary"><SummaryRows JOB={JOB} /></Card></div>}
+          {tab === "json" && <RawJson onCopy={copy} id={jobId} JOB={JOB} />}
         </div>
       </div>
 
@@ -465,9 +513,9 @@ export default function JobDetailsPage({ params }: { params: { id: string } }) {
         </div>
       )}
 
-      {toast && (
+      {toastMsg && (
         <div role="status" className="cd-toast fixed left-1/2 top-4 z-[80] flex items-center gap-2 rounded-full bg-[#14122B] py-2 pl-3.5 pr-4 text-[12.5px] font-medium text-white shadow-2xl ring-1 ring-white/10">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" />{toast}
+          <CheckCircle2 className="h-4 w-4 text-emerald-400" />{toastMsg}
         </div>
       )}
     </div>

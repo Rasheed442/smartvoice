@@ -73,4 +73,12 @@ export const ENDPOINTS = {
     trackLicenceRevoke: (id: string) => `/admin/music-catalogue/tracks/${id}/licence/revoke`,
     summary: "/admin/music-catalogue/summary",
   },
+  audioComposition: {
+    summary: "/admin/audio-composition/summary",
+    profiles: "/admin/audio-composition/profiles",
+    jobs: "/admin/audio-composition/jobs",
+    jobById: (id: string) => `/admin/audio-composition/jobs/${id}`,
+    jobOutput: (id: string) => `/admin/audio-composition/jobs/${id}/output`,
+    recoverArtifact: "/admin/audio-composition/source-artifacts/recover",
+  },
 } as const;

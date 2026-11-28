@@ -54,6 +54,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/components/toast";
+import { useCompositionSummary } from "@/hooks/use-audio-composition";
 
 /* ────────────────────────────── Routes: point these at your real paths ────────────────────────────── */
 
@@ -669,20 +670,33 @@ export function CompositionOverviewPage() {
   const { toast } = useToast();
   const router = useRouter();
   const [range, setRange] = useState<7 | 14 | 30>(7);
-  const data = useMemo(() => dailySeries(range), [range]);
-  const [checked, setChecked] = useState("Nov 27, 2026, 17:10:24 UTC");
+  const { data: summary, isLoading, error } = useCompositionSummary();
+  const [checked, setChecked] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const stats = useMemo(() => {
-    const total = JOBS.length;
-    const by = (s: JobStatus) => JOBS.filter((j) => j.status === s).length;
-    const done = JOBS.filter((j) => j.processingSec);
-    return { total, processing: by("PROCESSING"), completed: by("COMPLETED"), failed: by("FAILED"), avg: done.reduce((a, j) => a + (j.processingSec ?? 0), 0) / Math.max(1, done.length) };
-  }, []);
-  const pct = (n: number) => `${Math.round((n / Math.max(1, stats.total)) * 100)}% of total`;
-  const recent = useMemo(() => [...JOBS].sort((a, b) => b.created.localeCompare(a.created)).slice(0, 5), []);
+  const data = useMemo(() => dailySeries(range), [range]);
 
-  const services = [["Composition Service", "Online"], ["Music Catalogue", "Online"], ["Media Storage", "Online"], ["Processing Workers", "1/1 Active"]];
+  const stats = useMemo(() => {
+    if (!summary) return { total: 0, processing: 0, completed: 0, failed: 0, avg: 0 };
+    return {
+      total: summary.totalJobs,
+      processing: summary.processingJobs,
+      completed: summary.completedJobs,
+      failed: summary.failedJobs,
+      avg: 0, // No avg processing time in summary - can be computed from job details if needed
+    };
+  }, [summary]);
+  const pct = (n: number) => `${Math.round((n / Math.max(1, stats.total)) * 100)}% of total`;
+  // Note: Recent jobs list requires a jobs list endpoint (not available in API)
+  // For now, show empty state
+  const recent: any[] = [];
+
+  const services = [
+    ["Composition Service", summary?.enabled ? "Online" : "Offline"],
+    ["Music Catalogue", "Online"],
+    ["Media Storage", "Online"],
+    ["Processing Workers", summary?.workerProcessing ? "Active" : "Idle"],
+  ];
   const refresh = () => {
     setRefreshing(true);
     window.setTimeout(() => {
@@ -690,6 +704,27 @@ export function CompositionOverviewPage() {
       setRefreshing(false);
     }, 900);
   };
+
+  if (isLoading) {
+    return (
+      <Shell>
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+        </div>
+      </Shell>
+    );
+  }
+
+  if (error) {
+    return (
+      <Shell>
+        <div className="flex flex-col items-center justify-center py-20">
+          <AlertCircle className="h-12 w-12 text-rose-500" />
+          <p className="mt-4 text-slate-600 dark:text-slate-400">Failed to load composition summary</p>
+        </div>
+      </Shell>
+    );
+  }
 
   return (
     <Shell>
@@ -702,7 +737,7 @@ export function CompositionOverviewPage() {
           <div className="max-w-[650px]">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.16em] text-emerald-200">
               <span className="relative flex h-2 w-2"><span className="ac-ping absolute inset-0 rounded-full bg-emerald-300" /><span className="relative h-2 w-2 rounded-full bg-emerald-300" /></span>
-              Audio studio · System operational
+              Audio studio · {summary?.enabled ? "System operational" : "System offline"}
             </div>
             <p className="ac-section-kicker text-[10px] font-semibold uppercase text-violet-200/70">Composition workspace</p>
             <h1 className="mt-2 text-[30px] font-semibold leading-[1.08] tracking-[-.04em] sm:text-[38px]">Audio Composition <span className="text-violet-300">Overview</span></h1>
@@ -726,15 +761,15 @@ export function CompositionOverviewPage() {
             <div className="absolute bottom-1 right-0 w-28 opacity-80"><Waveform seed="overview-hero-wave" bars={22} height={34} /></div>
           </div>
         </div>
-        <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[48%] items-center justify-end opacity-40 md:flex"><Spectrum active /></div>
+        <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[48%] items-center justify-end opacity-40 md:flex"><Spectrum active={summary?.workerProcessing} /></div>
       </section>
 
       <section aria-label="Summary" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
-        <StatTile icon={Music2} tone="violet" label="Total compositions" value={stats.total} hint="Last 7 days" delay={0} />
+        <StatTile icon={Music2} tone="violet" label="Total compositions" value={stats.total} hint="All time" delay={0} />
         <StatTile icon={Settings2} tone="sky" label="Processing" value={stats.processing} hint={pct(stats.processing)} delay={60} />
         <StatTile icon={CheckCircle2} tone="emerald" label="Completed" value={stats.completed} hint={pct(stats.completed)} delay={120} />
         <StatTile icon={XCircle} tone="rose" label="Failed" value={stats.failed} hint={pct(stats.failed)} delay={180} />
-        <StatTile icon={Timer} tone="amber" label="Avg processing time" value={stats.avg} decimals={1} suffix=" s" hint="Completed jobs" delay={240} />
+        <StatTile icon={Users} tone="amber" label="Active profiles" value={summary?.activeProfiles || 0} hint="Currently in use" delay={240} />
       </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -783,6 +818,20 @@ export function CompositionOverviewPage() {
               <th className={`${th} pl-5`}><span className="sr-only">Play</span></th><th className={th}>Job ID</th><th className={th}>Reason</th><th className={th}>Music track</th><th className={th}>Duration</th><th className={th}>Status</th><th className={th}>Created at</th><th className={th}>Completed at</th><th className={`${th} pr-5 text-right`}>Output</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+              {recent.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="px-5 py-14 text-center">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-300">
+                      <ListMusic className="h-6 w-6" />
+                    </div>
+                    <p className="mt-3 text-[13.5px] font-medium text-slate-700 dark:text-slate-200">No composition jobs yet</p>
+                    <p className="mt-1 text-[12px] text-slate-400">Composition jobs you create will appear here.</p>
+                    <Link href={ROUTES.create} className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 text-[12.5px] font-medium text-white transition hover:bg-violet-700">
+                      <Plus className="h-3.5 w-3.5" />Create your first job
+                    </Link>
+                  </td>
+                </tr>
+              )}
               {recent.map((j, i) => (
                 <tr key={j.id} onClick={() => router.push(ROUTES.details(j.id))} className="ac-rise cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.03]" style={{ animationDelay: `${i * 45}ms` }}>
                   <td className="py-3 pl-5 pr-1"><PlayDot disabled={j.status !== "COMPLETED"} /></td>

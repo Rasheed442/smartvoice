@@ -10,22 +10,34 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle, AudioLines, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, FileAudio,
   FolderOpen, Globe, HardDrive, Info, Layers, Loader2, Music2, Pause, Play, Plus, Repeat, RefreshCw, Settings2,
   ShieldCheck, Sparkles, Timer, Volume2, VolumeX, X, type LucideIcon,
 } from "lucide-react";
 
+import { useMusicStyles, useMusicTracks } from "@/hooks/use-music-catalogue";
+import { useCompositionProfiles, useCreateCompositionJob } from "@/hooks/use-audio-composition";
+import { useToast } from "@/components/toast";
+
 /* Point these at your real paths */
 const ROUTES = { jobs: "/audio-composition/jobs" };
 
-/* ───────── Sample data (replace with API hooks) ───────── */
+/* ───────── Helpers ───────── */
+// Placeholder artifact type for manual ID input (no list endpoint in API)
 interface Artifact { id: string; file: string; customer: string; seconds: number; size: string; format: string; voice: string }
-const ARTIFACTS: Artifact[] = [
-  { id: "9ff906be-f5ac-4e06-8ce7-9943937b2466", file: "1fb9275fc91843db9ae4408b92460dde.mp3", customer: "Telemagic", seconds: 5.544, size: "44.3 KB", format: "MP3", voice: "Bae" },
-  { id: "3a1d8c2e-09b7-4b5e-a9f2-cd8e8f6e7a21", file: "7c20ae91d4f84b6f90c1e3a5b8d2f417.mp3", customer: "Acme Corp", seconds: 4.98, size: "39.8 KB", format: "MP3", voice: "Ayo" },
-  { id: "d4c3a9f7-1234-4e8a-b8d1-4f7e9c2a1b55", file: "e05b3f7a21c94d88a6f0b1c7d9e3a246.mp3", customer: "Beta Stores", seconds: 6.12, size: "48.9 KB", format: "MP3", voice: "Kemi" },
-];
+
+// Placeholder for when no artifact is selected
+const ARTIFACTS_PLACEHOLDER: Artifact[] = [{
+  id: "",
+  file: "No artifact selected",
+  customer: "",
+  seconds: 0,
+  size: "",
+  format: "",
+  voice: "",
+}];
 
 const STYLES = [
   { id: "AFROBEATS", name: "Afrobeats", desc: "Vibrant, rhythmic African energy", hue: "#6366F1" },
@@ -36,15 +48,6 @@ const STYLES = [
 ];
 
 interface Track { code: string; title: string; style: string; bpm: number; key: string; prepared: number; loopable: boolean; commercial: boolean; licensed: boolean }
-const TRACKS: Track[] = [
-  { code: "AFROBEATS_001", title: "Afrobeats Instrumental 001", style: "AFROBEATS", bpm: 110, key: "C Minor", prepared: 60, loopable: true, commercial: true, licensed: true },
-  { code: "AFROBEATS_002", title: "Afrobeats Instrumental 002", style: "AFROBEATS", bpm: 105, key: "C Major", prepared: 60, loopable: true, commercial: true, licensed: true },
-  { code: "AFROBEATS_003", title: "kulakovka afrobeat 277584", style: "AFROBEATS", bpm: 120, key: "A Minor", prepared: 58, loopable: true, commercial: true, licensed: true },
-  { code: "AMAPIANO_001", title: "Amapiano Groove 001", style: "AMAPIANO", bpm: 112, key: "F Major", prepared: 60, loopable: true, commercial: true, licensed: true },
-  { code: "HIGHLIFE_001", title: "Highlife Sunrise 001", style: "HIGHLIFE", bpm: 98, key: "D Major", prepared: 45, loopable: false, commercial: true, licensed: true },
-  { code: "HIPHOP_001", title: "Hip Hop Beat 001", style: "HIPHOP", bpm: 92, key: "G Minor", prepared: 60, loopable: true, commercial: true, licensed: false },
-  { code: "POP_001", title: "Pop Sparkle 001", style: "POP", bpm: 124, key: "E Major", prepared: 52, loopable: true, commercial: false, licensed: true },
-];
 
 interface Settings {
   duck: boolean; threshold: number; ratio: number; attack: number; release: number;
@@ -53,11 +56,6 @@ interface Settings {
   target: number; max: number; musicGain: number; speechGain: number; loudness: number; truePeak: number;
 }
 const BASE: Settings = { duck: true, threshold: 0.05, ratio: 6, attack: 20, release: 300, intro: 1500, fadeIn: 500, fadeOut: 2000, outro: 2000, format: "MP3", bitrate: "128", sampleRate: "44100", channels: "2 (Stereo)", target: 15000, max: 30000, musicGain: -12, speechGain: 0, loudness: -16, truePeak: -1.5 };
-const PROFILES = [
-  { id: "NAMETUNE_DEFAULT", version: 1, s: BASE },
-  { id: "SMARTBIZ_DEFAULT", version: 1, s: { ...BASE, ratio: 5, intro: 2000, target: 20000, musicGain: -14 } },
-  { id: "BDAYHYPE_DEFAULT", version: 1, s: { ...BASE, ratio: 4, intro: 1000, fadeOut: 1500, target: 12000, musicGain: -10 } },
-];
 
 /* ───────── Tokens ───────── */
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50";
@@ -114,28 +112,74 @@ function Wave({ seed, bars = 40, height = 18, progress = 0, onSeek }: { seed: st
   );
 }
 
-/* Simulated preview. Swap the timer for a real <audio> element. */
-function Player({ seed, seconds, name, onDownload }: { seed: string; seconds: number; name: string; onDownload: () => void }) {
+function Player({ seed, seconds, name, onDownload, audioUrl }: { seed: string; seconds: number; name: string; onDownload: () => void; audioUrl?: string | null }) {
   const [playing, setPlaying] = useState(false);
   const [p, setP] = useState(0);
   const [muted, setMuted] = useState(false);
-  useEffect(() => { setP(0); setPlaying(false); }, [seed]);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
   useEffect(() => {
-    if (!playing) return;
+    setP(0);
+    setPlaying(false);
+    if (audioUrl) {
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+      const onTime = () => setP(audio.duration ? audio.currentTime / audio.duration : 0);
+      const onPlay = () => setPlaying(true);
+      const onPause = () => setPlaying(false);
+      const onEnded = () => { setPlaying(false); setP(0); };
+      audio.addEventListener("timeupdate", onTime);
+      audio.addEventListener("play", onPlay);
+      audio.addEventListener("pause", onPause);
+      audio.addEventListener("ended", onEnded);
+      return () => {
+        audio.pause();
+        audio.removeEventListener("timeupdate", onTime);
+        audio.removeEventListener("play", onPlay);
+        audio.removeEventListener("pause", onPause);
+        audio.removeEventListener("ended", onEnded);
+        audioRef.current = null;
+      };
+    }
+    return undefined;
+  }, [seed, audioUrl]);
+
+  useEffect(() => {
+    if (audioUrl || !playing) return;
     const t = window.setInterval(() => setP((x) => { const n = x + 0.1 / seconds; if (n >= 1) { setPlaying(false); return 0; } return n; }), 100);
     return () => window.clearInterval(t);
-  }, [playing, seconds]);
+  }, [playing, seconds, audioUrl]);
+
+  useEffect(() => { if (audioRef.current) audioRef.current.muted = muted; }, [muted]);
+
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (audio) {
+      if (audio.paused) audio.play().catch(() => setPlaying(false));
+      else audio.pause();
+    } else {
+      setPlaying((v) => !v);
+    }
+  };
+
+  const seek = (x: number) => {
+    const audio = audioRef.current;
+    if (audio && audio.duration) {
+      audio.currentTime = Math.min(0.99, Math.max(0, x)) * audio.duration;
+    }
+    setP(Math.min(0.99, Math.max(0, x)));
+  };
   const btn = `grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--paper)] hover:text-[var(--ink)] ${focus}`;
   return (
     <div className="flex h-[52px] min-w-0 items-center gap-2.5 rounded-lg bg-[var(--soft)] px-2.5 ring-1 ring-inset ring-[var(--line)]">
-      <button type="button" onClick={() => setPlaying((v) => !v)} aria-label={playing ? `Pause ${name}` : `Play ${name}`} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[0_6px_12px_-4px_rgba(79,70,229,0.7)] transition active:scale-90 ${focus}`}>
+      <button type="button" onClick={toggle} aria-label={playing ? `Pause ${name}` : `Play ${name}`} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[0_6px_12px_-4px_rgba(79,70,229,0.7)] transition active:scale-90 ${focus}`}>
         {playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}
       </button>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[11.5px] font-medium leading-tight">{name}</p>
         <div className="mt-1 flex items-center gap-2">
           <span className="w-[66px] shrink-0 text-[10.5px] tabular-nums text-[var(--mute)]">{mmss(p * seconds)} / {mmss(seconds)}</span>
-          <div className="min-w-0 flex-1"><Wave seed={seed} progress={p} height={14} bars={36} onSeek={(x) => setP(Math.min(0.99, Math.max(0, x)))} /></div>
+          <div className="min-w-0 flex-1"><Wave seed={seed} progress={p} height={14} bars={36} onSeek={seek} /></div>
         </div>
       </div>
       <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"} className={`${btn} hidden sm:grid`}>{muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}</button>
@@ -269,31 +313,107 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 /* ───────── Page ───────── */
 export default function CreateCompositionPage() {
-  const [artifactId, setArtifactId] = useState(ARTIFACTS[0].id);
+  const router = useRouter();
+  const { toast: showToast } = useToast();
+  const { data: apiStyles } = useMusicStyles();
+  const { data: apiTracks } = useMusicTracks();
+  const { data: apiProfiles } = useCompositionProfiles();
+  const createJob = useCreateCompositionJob();
+  
+  const [artifactId, setArtifactId] = useState("");
   const [product, setProduct] = useState("NAME_TUNE");
   const [voice, setVoice] = useState("AI Generated");
   const [lang, setLang] = useState("EN – English");
-  const [styleId, setStyleId] = useState("AFROBEATS");
-  const [trackCode, setTrackCode] = useState("AFROBEATS_001");
-  const [profileId, setProfileId] = useState(PROFILES[0].id);
+  const [styleId, setStyleId] = useState("");
+  const [trackCode, setTrackCode] = useState("");
+  const [profileId, setProfileId] = useState("");
   const [showProfile, setShowProfile] = useState(false);
   const [useDefaults, setUseDefaults] = useState(true);
-  const [custom, setCustom] = useState<Settings>(PROFILES[0].s);
-  const [idemKey, setIdemKey] = useState("nametune-composition-test-003");
+  const [custom, setCustom] = useState<Settings>(BASE);
+  const [idemKey, setIdemKey] = useState("");
   const [browse, setBrowse] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [toast, setToast] = useState("");
 
+  // Set initial values when data loads
+  useEffect(() => {
+    if (apiStyles && apiStyles.length > 0 && !styleId) {
+      setStyleId(apiStyles[0].code);
+    }
+  }, [apiStyles, styleId]);
+
+  useEffect(() => {
+    if (apiProfiles && apiProfiles.length > 0 && !profileId) {
+      setProfileId(apiProfiles[0].code);
+    }
+  }, [apiProfiles, profileId]);
+
+  useEffect(() => {
+    if (!idemKey) {
+      setIdemKey(`${product.toLowerCase().replace(/_/g, "")}-composition-${Date.now()}`);
+    }
+  }, [product, idemKey]);
+
   const say = (m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? "" : t)), 2400); };
   const copy = async (text: string, msg: string) => { try { await navigator.clipboard.writeText(text); say(msg); } catch { say("Couldn't copy"); } };
 
-  const artifact = ARTIFACTS.find((a) => a.id === artifactId) ?? ARTIFACTS[0];
-  const style = STYLES.find((s) => s.id === styleId) ?? STYLES[0];
-  const tracks = TRACKS.filter((t) => t.style === styleId);
-  const track = TRACKS.find((t) => t.code === trackCode);
-  const profile = PROFILES.find((p) => p.id === profileId) ?? PROFILES[0];
-  const eff = useDefaults ? profile.s : custom;
+  // Map API data to UI shape
+  const styles = apiStyles?.map((s) => ({
+    id: s.code,
+    name: s.name,
+    desc: s.description,
+    hue: "#6366F1", // Default hue - could be derived from code if needed
+  })) || [];
+
+  const tracks = apiTracks?.content?.filter((t) => t?.style?.code === styleId).map((t) => ({
+    code: t.code,
+    title: t.title,
+    style: t.style.code,
+    bpm: t.bpm,
+    key: t.musicalKey,
+    prepared: t.preparedAsset?.durationMs ? t.preparedAsset.durationMs / 1000 : 0,
+    audioUrl: t.preparedAsset?.mediaUrl || t.originalAsset?.mediaUrl || null,
+    loopable: t.loopable,
+    commercial: t.licence?.commercialUseAllowed || false,
+    licensed: t.licence?.verified || false,
+  })) || [];
+
+  const profiles = apiProfiles?.map((p) => ({
+    id: p.code,
+    version: p.profileRevision,
+    s: {
+      ...BASE,
+      target: p.settings.targetDurationMs,
+      max: p.settings.maximumDurationMs,
+      intro: p.settings.introDurationMs,
+      fadeOut: p.settings.fadeOutMs,
+      ratio: p.settings.duckingRatio,
+      musicGain: p.settings.musicGainDb,
+      speechGain: p.settings.speechGainDb,
+      loudness: p.settings.targetLoudnessLufs,
+      format: p.settings.outputFormat.toUpperCase(),
+      bitrate: String(p.settings.outputBitrateKbps),
+      sampleRate: String(p.settings.outputSampleRate),
+      channels: p.settings.outputChannels === 2 ? "2 (Stereo)" : "1 (Mono)",
+    },
+  })) || [];
+
+  // Placeholder artifact - user must enter manually
+  const artifact: Artifact = artifactId ? {
+    id: artifactId,
+    file: `${artifactId}.mp3`,
+    customer: "Unknown",
+    seconds: 0,
+    size: "Unknown",
+    format: "MP3",
+    voice: "Unknown",
+  } : ARTIFACTS_PLACEHOLDER[0];
+
+  const style = styles.find((s) => s.id === styleId) || styles[0];
+  const track = tracks.find((t) => t.code === trackCode);
+  const profile = profiles.find((p) => p.id === profileId) || profiles[0];
+  const eff = useDefaults ? (profile?.s || BASE) : custom;
   const upd = <K extends keyof Settings>(k: K, v: Settings[K]) => setCustom((c) => ({ ...c, [k]: v }));
   const lock = useDefaults;
 
@@ -302,13 +422,35 @@ export default function CreateCompositionPage() {
   if (eff.target > eff.max) issues.push("Target can't be longer than the maximum.");
   if (eff.target < eff.intro + speechMs) issues.push(`Target is shorter than intro plus speech (${(eff.intro + speechMs).toLocaleString()} ms).`);
 
-  const done = [!!artifactId && !!product, !!track, !!profileId, issues.length === 0, idemKey.trim().length > 0];
-  const canSubmit = done[0] && done[1] && done[2] && done[3] && !submitting;
+  const done = [!!artifactId, !!product, !!track, !!profileId, issues.length === 0, idemKey.trim().length > 0];
+  const canSubmit = done.every(Boolean) && !submitting && !createJob.isPending;
 
-  const pickStyle = (id: string) => { setStyleId(id); setTrackCode(TRACKS.find((t) => t.style === id)?.code ?? ""); };
-  const toggleDefaults = (v: boolean) => { if (!v) setCustom(profile.s); setUseDefaults(v); };
+  const pickStyle = (id: string) => { setStyleId(id); setTrackCode(""); };
+  const toggleDefaults = (v: boolean) => { if (!v) setCustom(profile?.s || BASE); setUseDefaults(v); };
   const generateKey = () => { setIdemKey(`${product.toLowerCase().replace(/_/g, "")}-composition-${Math.random().toString(36).slice(2, 7)}`); say("New key generated"); };
-  const submit = () => { setSubmitting(true); window.setTimeout(() => { setSubmitting(false); setCreated(crypto.randomUUID?.() ?? "queued"); }, 1400); };
+  
+  const submit = async () => {
+    if (!canSubmit) return;
+    setSubmitting(true);
+    try {
+      const result = await createJob.mutateAsync({
+        conversationId: "", // Need to get from artifact or user input
+        sourceAudioArtifactId: artifactId,
+        styleSelection: styleId,
+        profileCode: profileId || null,
+        previousCompositionJobId: null,
+        generationReason: "INITIAL_GENERATION",
+        idempotencyKey: idemKey,
+      });
+      setCreated(result.id);
+      say("Composition job created successfully");
+    } catch (error) {
+      showToast({ variant: "error", title: "Failed to create job", description: error instanceof Error ? error.message : "Unknown error" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  
   const formatLine = `${eff.format} (${eff.bitrate} kbps, ${hz(eff.sampleRate)}, ${eff.channels.startsWith("1") ? "Mono" : "Stereo"})`;
   const opt = (xs: string[]): Opt[] => xs.map((x) => ({ value: x, label: x }));
   const group = "rounded-xl border border-[var(--line)] p-3";
@@ -332,7 +474,7 @@ export default function CreateCompositionPage() {
           <div className="min-w-0 divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--paper)] shadow-[0_1px_2px_rgba(30,27,75,0.04)]">
             <Section n={1} delay={40} done={done[0]} title="Source Speech Artifact" desc="Select the generated speech (source audio) to be composed with music.">
               <div className="flex gap-2">
-                <div className="min-w-0 cursor-pointer flex-1"><Select label="Source artifact" mono value={artifactId} onChange={setArtifactId} options={ARTIFACTS.map((a) => ({ value: a.id, label: a.id, sub: `${a.customer}, ${a.seconds.toFixed(3)} s` }))} /></div>
+                <div className="min-w-0 flex-1"><input type="text" value={artifactId} onChange={(e) => setArtifactId(e.target.value)} placeholder="Enter artifact ID (UUID)" className={`${fieldBase} h-9 px-3 font-mono ${focus}`} /></div>
                 <button type="button" onClick={() => setBrowse(true)} className={ghostBtn}><FolderOpen className="h-3.5 w-3.5" /><span className="hidden sm:inline">Browse Artifacts</span></button>
               </div>
               <div className="mt-2.5 grid gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -365,7 +507,7 @@ export default function CreateCompositionPage() {
               </div>
               <div className="mt-3 grid items-end gap-2.5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
                 <Field label="Instrumental Track" required><Select label="Instrumental track" value={trackCode} onChange={setTrackCode} options={tracks.map((t) => ({ value: t.code, label: `${t.code} — ${t.title}` }))} /></Field>
-                {track && <Player seed={track.code} seconds={10} name={track.title} onDownload={() => say("Download started")} />}
+                {track && <Player seed={track.code} seconds={track.prepared || 60} name={track.title} audioUrl={track.audioUrl} onDownload={() => say("Download started")} />}
               </div>
               {track && (
                 <ul key={track.code} className="cc-in mt-2.5 flex flex-wrap gap-1.5" style={{ animationDuration: ".35s" }}>
@@ -378,12 +520,12 @@ export default function CreateCompositionPage() {
 
             <Section n={3} delay={160} done={done[2]} title="Composition Profile" desc="Use a saved profile for consistent audio production settings.">
               <div className="flex gap-2">
-                <div className="min-w-0 flex-1"><Select label="Composition profile" mono value={profileId} onChange={setProfileId} options={PROFILES.map((p) => ({ value: p.id, label: `${p.id} (v${p.version})` }))} /></div>
+                <div className="min-w-0 flex-1"><Select label="Composition profile" mono value={profileId} onChange={setProfileId} options={profiles.map((p) => ({ value: p.id, label: `${p.id} (v${p.version})` }))} /></div>
                 <button type="button" onClick={() => setShowProfile((v) => !v)} aria-expanded={showProfile} className={ghostBtn}><Layers className="h-3.5 w-3.5" />{showProfile ? "Hide Profile" : "View Profile"}</button>
               </div>
               <div className={`grid transition-[grid-template-rows] duration-500 ease-out ${showProfile ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
                 <div className="overflow-hidden"><dl className="mt-2.5 grid grid-cols-2 gap-x-4 rounded-lg bg-[var(--soft)] px-3 py-2 text-[12px] ring-1 ring-inset ring-[var(--line)] sm:grid-cols-4">
-                  {([["Ducking", profile.s.duck ? `${profile.s.ratio.toFixed(2)} : 1` : "Off"], ["Intro", sec(profile.s.intro)], ["Fade out", sec(profile.s.fadeOut)], ["Target", sec(profile.s.target)], ["Music gain", `${profile.s.musicGain.toFixed(2)} dB`], ["Speech gain", `${profile.s.speechGain.toFixed(2)} dB`], ["Loudness", `${profile.s.loudness.toFixed(2)} LUFS`], ["True peak", `${profile.s.truePeak.toFixed(2)} dBTP`]] as [string, string][]).map(([k, v]) => <div key={k} className="py-1"><dt className="text-[var(--mute)]">{k}</dt><dd className="font-medium tabular-nums">{v}</dd></div>)}
+                  {([["Ducking", profile?.s?.duck ? `${profile?.s?.ratio.toFixed(2)} : 1` : "Off"], ["Intro", sec(profile?.s?.intro)], ["Fade out", sec(profile?.s?.fadeOut)], ["Target", sec(profile?.s?.target)], ["Music gain", `${profile?.s?.musicGain.toFixed(2)} dB`], ["Speech gain", `${profile?.s?.speechGain.toFixed(2)} dB`], ["Loudness", `${profile?.s?.loudness.toFixed(2)} LUFS`], ["True peak", `${profile?.s?.truePeak.toFixed(2)} dBTP`]] as [string, string][]).map(([k, v]) => <div key={k} className="py-1"><dt className="text-[var(--mute)]">{k}</dt><dd className="font-medium tabular-nums">{v}</dd></div>)}
                 </dl></div>
               </div>
             </Section>
@@ -455,9 +597,9 @@ export default function CreateCompositionPage() {
                 <KV k="Speech Duration" v={`${artifact.seconds.toFixed(3)} s`} />
                 <KV k="Music Track" v={track?.code ?? "Not selected"} />
                 <KV k="Track Title" v={track?.title ?? "—"} />
-                <KV k="Style" v={style.id} />
-                <KV k="BPM / Key" v={track ? `${track.bpm} / ${track.key}` : "—"} />
-                <KV k="Profile" v={`${profile.id} (v${profile.version})`} />
+                <KV k="Style" v={style?.id} />
+                <KV k="BPM / Key" v={track ? `${track?.bpm} / ${track?.key}` : "—"} />
+                <KV k="Profile" v={`${profile?.id} (v${profile?.version})`} />
                 <KV k="Generation Reason" v="CUSTOMER_REGENERATION" chip />
                 <KV k="Output Format" v={formatLine} />
                 <KV k="Composition Duration" v={sec(eff.target)} />
@@ -492,19 +634,10 @@ export default function CreateCompositionPage() {
       {browse && (
         <Modal title="Browse artifacts" onClose={() => setBrowse(false)}>
           <div className="flex items-start justify-between gap-4"><div><h2 className="text-[16px] font-semibold">Browse Artifacts</h2><p className="mt-0.5 text-[12px] text-[var(--mute)]">Pick the speech you want to compose with music.</p></div><button type="button" onClick={() => setBrowse(false)} aria-label="Close" className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] hover:bg-[var(--soft)] ${focus}`}><X className="h-4 w-4" /></button></div>
-          <ul className="mt-3 space-y-1.5">
-            {ARTIFACTS.map((a) => {
-              const on = a.id === artifactId;
-              return (
-                <li key={a.id}><button type="button" onClick={() => { setArtifactId(a.id); setBrowse(false); say("Artifact selected"); }} className={`flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition hover:border-[var(--accent)]/50 ${focus} ${on ? "border-[var(--accent)] bg-[var(--soft)]" : "border-[var(--line)]"}`}>
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: soft("--accent", 12), color: "var(--accent)" }}><FileAudio className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1"><span className="block text-[13px] font-medium">{a.customer}<span className="font-normal text-[var(--mute)]"> with {a.voice}</span></span><span className="block truncate font-mono text-[11px] text-[var(--mute)]">{a.id}</span></span>
-                  <span className="text-[12px] tabular-nums text-[var(--mute)]">{a.seconds.toFixed(3)} s</span>
-                  {on && <Check className="h-4 w-4 text-[var(--accent)]" />}
-                </button></li>
-              );
-            })}
-          </ul>
+          <div className="mt-4 rounded-lg border border-[var(--line)] bg-[var(--soft)] p-4 text-center">
+            <p className="text-[12.5px] text-[var(--mute)]">Artifact browsing not available via API.</p>
+            <p className="mt-1 text-[11.5px] text-[var(--mute)]">Please enter the artifact ID manually in the form.</p>
+          </div>
         </Modal>
       )}
 
@@ -527,6 +660,11 @@ export default function CreateCompositionPage() {
       {toast && (
         <div role="status" className="cc-toast fixed left-1/2 top-4 z-[80] flex items-center gap-2 rounded-full bg-[#14122B] py-2 pl-3.5 pr-4 text-[12.5px] font-medium text-white shadow-2xl ring-1 ring-white/10">
           <CheckCircle2 className="h-4 w-4 text-emerald-400" />{toast}
+        </div>
+      )}
+      {createJob.isError && (
+        <div role="alert" className="cc-toast fixed left-1/2 top-4 z-[80] flex items-center gap-2 rounded-full bg-rose-600 py-2 pl-3.5 pr-4 text-[12.5px] font-medium text-white shadow-2xl ring-1 ring-white/10">
+          <AlertTriangle className="h-4 w-4" />Failed to create composition job
         </div>
       )}
     </div>

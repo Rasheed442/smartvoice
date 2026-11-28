@@ -14,43 +14,66 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity, AlertCircle, AlertTriangle, AudioLines, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  FileAudio, Gauge, GitBranch, Headphones, Info, Layers, ListChecks, Lock, MoreHorizontal, Music2, Pencil, Play,
+  FileAudio, Gauge, GitBranch, Headphones, Info, Layers, ListChecks, Lock, Loader2, MoreHorizontal, Music2, Pencil, Play,
   Plus, Radio, RefreshCw, Search, Settings2, Signal, Timer, TrendingDown, Volume2, X, type LucideIcon,
 } from "lucide-react";
 
-/* ───────── Sample data (replace with API hooks) ───────── */
+import { useCompositionProfiles } from "@/hooks/use-audio-composition";
+import type { CompositionProfile } from "@/types/audio-composition";
+
+/* ───────── Types ───────── */
 type Licensing = "Licensed" | "Licence Pending" | "Not Licensed";
 interface PSettings { bpm: number; key: string; target: number; intro: number; fadeOut: number; ducking: number; speechGain: number; musicGain: number; loudness: number; format: string; sampleRate: number; channels: string; bitrate: number }
 interface Version { v: number; created: string; note: string }
 interface Profile { id: string; name: string; code: string; product: string; revision: number; active: boolean; style: string; tracks: string[]; licensing: Licensing; jobs: number; s: PSettings; versions: Version[] }
 
-const BASE: PSettings = { bpm: 105, key: "C Major", target: 15, intro: 1.5, fadeOut: 2, ducking: 6, speechGain: 0, musicGain: -12, loudness: -16, format: "MP3", sampleRate: 44.1, channels: "2 (Stereo)", bitrate: 128 };
-const INITIAL: Profile[] = [
-  { id: "p1", name: "NameTune", code: "NAMETUNE_DEFAULT", product: "NAME_TUNE", revision: 1, active: true, style: "AFROBEATS", tracks: ["AFROBEATS_001", "AFROBEATS_002"], licensing: "Licensed", jobs: 3, s: BASE, versions: [{ v: 1, created: "2026-11-20 10:12", note: "Initial release" }] },
-  { id: "p2", name: "SmartBiz", code: "SMARTBIZ_DEFAULT", product: "SMART_BIZ", revision: 1, active: true, style: "AFROBEATS", tracks: ["AFROBEATS_002"], licensing: "Licence Pending", jobs: 0, s: { ...BASE, bpm: 110, key: "C Minor", intro: 2, ducking: 5 }, versions: [{ v: 1, created: "2026-11-21 14:40", note: "Initial release" }] },
-  { id: "p3", name: "BdayHype", code: "BDAYHYPE_DEFAULT", product: "BDAY_HYPE", revision: 1, active: true, style: "AFROBEATS", tracks: ["AFROBEATS_003"], licensing: "Not Licensed", jobs: 0, s: { ...BASE, bpm: 120, key: "A Minor", intro: 1, ducking: 4, fadeOut: 1.5, target: 12, musicGain: -10 }, versions: [{ v: 1, created: "2026-11-22 09:05", note: "Initial release" }] },
-];
+// Map API profile to UI shape
+function toUiProfile(p: CompositionProfile): Profile {
+  return {
+    id: p.id,
+    name: p.name,
+    code: p.code,
+    product: p.productCode,
+    revision: p.profileRevision,
+    active: p.active,
+    style: p.settings.duckingEnabled ? "Ducking Enabled" : "No Ducking",
+    tracks: [], // API doesn't include tracks
+    licensing: "Licensed" as const,
+    jobs: 0,
+    s: {
+      bpm: 0,
+      key: "C Major",
+      target: p.settings.targetDurationMs / 1000,
+      intro: p.settings.introDurationMs / 1000,
+      fadeOut: p.settings.fadeOutMs / 1000,
+      ducking: p.settings.duckingRatio,
+      speechGain: p.settings.speechGainDb,
+      musicGain: p.settings.musicGainDb,
+      loudness: p.settings.targetLoudnessLufs,
+      format: p.settings.outputFormat,
+      sampleRate: p.settings.outputSampleRate / 1000,
+      channels: p.settings.outputChannels === 2 ? "2 (Stereo)" : "1 (Mono)",
+      bitrate: p.settings.outputBitrateKbps,
+    },
+    versions: [{ v: p.profileRevision, created: p.createdAt.slice(0, 16).replace("T", " "), note: "Current version" }],
+  };
+}
 
-const TRACKS: Record<string, { title: string; style: string; bpm: number; key: string }> = {
-  AFROBEATS_001: { title: "Afrobeats Instrumental 001", style: "AFROBEATS", bpm: 110, key: "C Minor" },
-  AFROBEATS_002: { title: "Afrobeats Instrumental 002", style: "AFROBEATS", bpm: 105, key: "C Major" },
-  AFROBEATS_003: { title: "kulakovka afrobeat 277584", style: "AFROBEATS", bpm: 120, key: "A Minor" },
-  AMAPIANO_001: { title: "Amapiano Groove 001", style: "AMAPIANO", bpm: 112, key: "F Major" },
-  HIGHLIFE_001: { title: "Highlife Sunrise 001", style: "HIGHLIFE", bpm: 98, key: "D Major" },
-};
-const STYLES = [
-  { id: "AFROBEATS", name: "Afrobeats", desc: "Vibrant, rhythmic African energy", hue: "#6366F1", bpm: "100–125", ducking: "4.0–6.0 : 1", intro: "1.0–2.0 s" },
-  { id: "AMAPIANO", name: "Amapiano", desc: "Deep, percussive house groove", hue: "#A855F7", bpm: "108–118", ducking: "5.0–6.0 : 1", intro: "1.5–2.5 s" },
-  { id: "HIGHLIFE", name: "Highlife", desc: "Melodic West African vibes", hue: "#14B8A6", bpm: "92–104", ducking: "4.0–5.0 : 1", intro: "1.0–2.0 s" },
-];
+/* ───────── Helpers ───────── */
+const s1 = (v: number) => `${v.toFixed(1)} s`;
+const db = (v: number) => `${v.toFixed(1)} dB`;
+const ratio = (v: number) => `${v.toFixed(1)} : 1`;
+const initials = (n: string) => n.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_]+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "P";
+const stamp = () => new Date().toISOString().slice(0, 16).replace("T", " ");
+
+const TRACKS: Record<string, { title: string; style: string; bpm: number; key: string }> = {};
+const STYLES: { id: string; name: string; desc: string; hue: string; bpm: string; ducking: string; intro: string }[] = [];
 
 const LIC: Record<Licensing, { v: string; icon: LucideIcon }> = {
   Licensed: { v: "--ok", icon: CheckCircle2 },
   "Licence Pending": { v: "--warn", icon: AlertTriangle },
   "Not Licensed": { v: "--bad", icon: AlertCircle },
 };
-
-/* ───────── Tokens ───────── */
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50";
 const soft = (v: string, pct = 12) => `color-mix(in srgb, var(${v}) ${pct}%, transparent)`;
 const card = "rounded-2xl border border-[var(--line)] bg-[var(--paper)] shadow-[0_1px_2px_rgba(30,27,75,0.04)]";
@@ -80,13 +103,6 @@ const CSS = `
 .cp input[type=number]::-webkit-inner-spin-button,.cp input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 @media (prefers-reduced-motion: reduce){.cp-in,.cp-pop,.cp-toast,.cp-modal{animation:none}}
 `;
-
-/* ───────── Helpers ───────── */
-const s1 = (v: number) => `${v.toFixed(1)} s`;
-const db = (v: number) => `${v.toFixed(1)} dB`;
-const ratio = (v: number) => `${v.toFixed(1)} : 1`;
-const initials = (n: string) => n.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_]+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "P";
-const stamp = () => new Date().toISOString().slice(0, 16).replace("T", " ");
 
 function useCountUp(target: number, duration = 700) {
   const [v, setV] = useState(0);
@@ -140,7 +156,7 @@ function LicPill({ l, compact }: { l: Licensing; compact?: boolean }) {
   return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-colors duration-500 ${compact ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-[11.5px]"}`} style={{ background: soft(v, 13), color: `var(${v})` }}><I className="h-3.5 w-3.5" />{l}</span>;
 }
 
-function VerChip({ p }: { p: Profile }) {
+function VerChip({ p }: { p: ReturnType<typeof toUiProfile> }) {
   return <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10.5px] font-medium" style={{ background: soft(p.active ? "--ok" : "--off", 14), color: p.active ? "var(--ok)" : "var(--mute)" }}>v{p.revision} ({p.active ? "Active" : "Archived"})</span>;
 }
 
@@ -149,7 +165,7 @@ function Avatar({ name, size = 32 }: { name: string; size?: number }) {
 }
 
 function TrackChip({ code }: { code: string }) {
-  return <span className="inline-block max-w-full truncate rounded-full bg-[var(--soft)] px-2 py-0.5 font-mono text-[10.5px] ring-1 ring-inset ring-[var(--line)]" title={TRACKS[code]?.title}>{code}</span>;
+  return <span className="inline-block max-w-full truncate rounded-full bg-[var(--soft)] px-2 py-0.5 font-mono text-[10.5px] ring-1 ring-inset ring-[var(--line)]">{code}</span>;
 }
 
 function StatCard({ icon: I, label, value, tone, delay }: { icon: LucideIcon; label: string; value: number; tone: string; delay: number }) {
@@ -187,9 +203,9 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 /* ───────── Page ───────── */
 export default function CompositionProfilesPage() {
-  const [profiles, setProfiles] = useState(INITIAL);
+  const { data: apiProfiles, isLoading, error } = useCompositionProfiles();
   const [tab, setTab] = useState<"profiles" | "styles" | "versions">("profiles");
-  const [selId, setSelId] = useState("p1");
+  const [selId, setSelId] = useState("");
   const [dTab, setDTab] = useState<"settings" | "tracks" | "versions">("settings");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All Status");
@@ -201,6 +217,15 @@ export default function CompositionProfilesPage() {
   const [create, setCreate] = useState(false);
   const [form, setForm] = useState({ name: "", product: "", style: "AFROBEATS", track: "AFROBEATS_001" });
   const [toast, setToast] = useState("");
+
+  const profiles = useMemo(() => apiProfiles?.map(toUiProfile) || [], [apiProfiles]);
+  
+  // Set initial selection when data loads
+  useEffect(() => {
+    if (profiles.length > 0 && !selId) {
+      setSelId(profiles[0].id);
+    }
+  }, [profiles, selId]);
 
   const say = (m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? "" : t)), 2400); };
   const sel = profiles.find((p) => p.id === selId) ?? profiles[0];
@@ -223,27 +248,35 @@ export default function CompositionProfilesPage() {
   const cur = Math.min(page, totalPages);
   const visible = rows.slice((cur - 1) * pageSize, cur * pageSize);
 
-  const patch = (id: string, f: (p: Profile) => Profile) => setProfiles((ps) => ps.map((p) => (p.id === id ? f(p) : p)));
-  const newVersion = () => {
-    patch(sel.id, (p) => ({ ...p, revision: p.revision + 1, jobs: 0, versions: [{ v: p.revision + 1, created: stamp(), note: `Copied from v${p.revision}` }, ...p.versions] }));
-    setDTab("settings"); say(`Version ${sel.revision + 1} created`);
-  };
-  const saveEdit = () => { if (!editing) return; patch(sel.id, (p) => ({ ...p, s: editing })); setEditing(null); say("Profile updated"); };
-  const submitCreate = () => {
-    const code = form.product.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
-    if (!form.name.trim() || !code) return;
-    const id = `p${Date.now()}`;
-    const t = TRACKS[form.track];
-    setProfiles((ps) => [...ps, { id, name: form.name.trim(), code: `${code.replace(/_/g, "")}_DEFAULT`, product: code, revision: 1, active: true, style: form.style, tracks: [form.track], licensing: "Licence Pending", jobs: 0, s: { ...BASE, bpm: t?.bpm ?? 110, key: t?.key ?? "C Minor" }, versions: [{ v: 1, created: stamp(), note: "Initial release" }] }]);
-    setSelId(id); setEditing(null); setCreate(false); setForm({ name: "", product: "", style: "AFROBEATS", track: "AFROBEATS_001" }); say("Profile created");
-  };
+  // Remove edit/create functionality since API doesn't support profile CRUD
+  const patch = () => {};
+  const newVersion = () => say("Version creation not available via API");
+  const saveEdit = () => say("Profile editing not available via API");
+  const submitCreate = () => say("Profile creation not available via API");
   const refresh = () => { setSpin(true); window.setTimeout(() => setSpin(false), 800); };
 
-  const inUse = sel.jobs > 0;
   const es = editing;
   const setE = <K extends keyof PSettings>(k: K) => (v: PSettings[K]) => setEditing((x) => (x ? { ...x, [k]: v } : x));
-  const S = es ?? sel.s;
-  const trackOptions = Object.keys(TRACKS).filter((c) => TRACKS[c].style === form.style);
+  const S = es ?? sel?.s;
+  const trackOptions = []; // No tracks available in API
+  const inUse = sel?.jobs > 0;
+
+  if (isLoading) {
+    return (
+      <div className="cp flex min-h-[600px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="cp flex min-h-[600px] flex-col items-center justify-center">
+        <AlertCircle className="h-12 w-12 text-[var(--bad)]" />
+        <p className="mt-4 text-[var(--mute)]">Failed to load composition profiles</p>
+      </div>
+    );
+  }
 
   return (
     <div className="cp relative min-h-full px-4 py-4 xl:px-5">
@@ -258,7 +291,7 @@ export default function CompositionProfilesPage() {
               <p className="text-[12.5px] text-[var(--mute)]">Manage product-specific composition settings, music styles and audio production parameters.</p>
             </div>
           </div>
-          <button type="button" onClick={() => setCreate(true)} className={`${primaryBtn} group h-10 px-4`}><Plus className="h-4 w-4 transition-transform duration-300 group-hover:rotate-90" />Create Profile</button>
+          {/* Create button removed - API doesn't support profile creation */}
         </header>
 
         {/* Top tabs */}
@@ -364,7 +397,7 @@ export default function CompositionProfilesPage() {
                         <>
                           <div className="flex items-start gap-2.5 rounded-xl border p-3" style={inUse ? { borderColor: soft("--run", 40), background: soft("--run", 8) } : { borderColor: soft("--ok", 40), background: soft("--ok", 8) }}>
                             <Info className="mt-0.5 h-4 w-4 shrink-0" style={{ color: inUse ? "var(--run)" : "var(--ok)" }} />
-                            <div><p className="text-[12.5px] font-semibold">{inUse ? "Read-only profile" : es ? "Editing profile" : "Editable profile"}</p><p className="text-[11px] leading-snug text-[var(--mute)]">{inUse ? `This profile is in use by ${sel.jobs} composition ${sel.jobs === 1 ? "job" : "jobs"}. Create a new version to change settings.` : es ? "Change the highlighted values, then save." : "No composition jobs use this profile yet, so you can edit it directly."}</p></div>
+                            <div><p className="text-[12.5px] font-semibold">{inUse ? "Read-only profile" : es ? "Editing profile" : "Editable profile"}</p><p className="text-[11px] leading-snug text-[var(--mute)]">{inUse ? `This profile is in use by ${sel?.jobs} composition ${sel?.jobs === 1 ? "job" : "jobs"}. Create a new version to change settings.` : es ? "Change the highlighted values, then save." : "No composition jobs use this profile yet, so you can edit it directly."}</p></div>
                           </div>
 
                           <section className="rounded-xl border border-[var(--line)] p-3">
@@ -426,7 +459,7 @@ export default function CompositionProfilesPage() {
                       {es ? (
                         <><button type="button" onClick={() => setEditing(null)} className={outlineBtn}>Cancel</button><button type="button" onClick={saveEdit} className={primaryBtn}><Check className="h-3.5 w-3.5" />Save Changes</button></>
                       ) : (
-                        <><button type="button" onClick={newVersion} className={outlineBtn}><GitBranch className="h-3.5 w-3.5" />Create New Version</button><button type="button" onClick={() => { setEditing(sel.s); setDTab("settings"); }} disabled={inUse} title={inUse ? "In use. Create a new version to edit." : undefined} className={outlineBtn}><Pencil className="h-3.5 w-3.5" />Edit Profile</button></>
+                        <><button type="button" onClick={newVersion} className={outlineBtn}><GitBranch className="h-3.5 w-3.5" />Create New Version</button><button type="button" onClick={() => { setEditing(sel?.s); setDTab("settings"); }} disabled={inUse} title={inUse ? "In use. Create a new version to edit." : undefined} className={outlineBtn}><Pencil className="h-3.5 w-3.5" />Edit Profile</button></>
                       )}
                     </div>
                   </div>
@@ -467,21 +500,7 @@ export default function CompositionProfilesPage() {
         </div>
       </div>
 
-      {/* Create profile */}
-      {create && (
-        <Modal title="Create profile" onClose={() => setCreate(false)}>
-          <div className="flex items-start justify-between gap-4"><div><h2 className="text-[16px] font-semibold">Create Profile</h2><p className="mt-0.5 text-[12px] text-[var(--mute)]">New profiles start as v1 with default audio settings and a pending licence.</p></div><button type="button" onClick={() => setCreate(false)} aria-label="Close" className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] hover:bg-[var(--soft)] ${focus}`}><X className="h-4 w-4" /></button></div>
-          <div className="mt-4 space-y-3">
-            <label className="block"><span className="mb-1 block text-[12px] font-medium text-[var(--mute)]">Product name <span className="text-[var(--bad)]">*</span></span><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. WeddingWish" className={`${fieldBase} h-9 px-3 ${focus}`} autoFocus /></label>
-            <label className="block"><span className="mb-1 block text-[12px] font-medium text-[var(--mute)]">Product code <span className="text-[var(--bad)]">*</span></span><input value={form.product} onChange={(e) => setForm((f) => ({ ...f, product: e.target.value.toUpperCase() }))} placeholder="e.g. WEDDING_WISH" className={`${fieldBase} h-9 px-3 font-mono ${focus}`} /></label>
-            <div className="grid grid-cols-2 gap-3">
-              <div><span className="mb-1 block text-[12px] font-medium text-[var(--mute)]">Music style</span><Dropdown label="Music style" value={form.style} options={STYLES.map((s) => s.id)} onChange={(v) => setForm((f) => ({ ...f, style: v, track: Object.keys(TRACKS).find((c) => TRACKS[c].style === v) ?? "" }))} /></div>
-              <div><span className="mb-1 block text-[12px] font-medium text-[var(--mute)]">Instrumental track</span><Dropdown label="Instrumental track" value={form.track} options={trackOptions} onChange={(v) => setForm((f) => ({ ...f, track: v }))} /></div>
-            </div>
-          </div>
-          <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setCreate(false)} className={outlineBtn}>Cancel</button><button type="button" onClick={submitCreate} disabled={!form.name.trim() || !form.product.trim()} className={primaryBtn}><Plus className="h-3.5 w-3.5" />Create Profile</button></div>
-        </Modal>
-      )}
+      {/* Create profile modal removed - API doesn't support profile creation */}
 
       {toast && (
         <div role="status" className="cp-toast fixed left-1/2 top-4 z-[80] flex items-center gap-2 rounded-full bg-[#14122B] py-2 pl-3.5 pr-4 text-[12.5px] font-medium text-white shadow-2xl ring-1 ring-white/10">
