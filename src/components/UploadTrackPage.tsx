@@ -15,6 +15,7 @@ import {
   HardDrive,
   Headphones,
   Info,
+  Loader2,
   Music2,
   Pencil,
   UploadCloud,
@@ -67,6 +68,8 @@ const STEPS = [
   { label: "Review", sub: "Confirm and create", title: "Review", desc: "Confirm the details before creating the track." },
 ];
 
+const SUBMIT_STAGES = ["Uploading audio file…", "Registering track metadata…", "Preparing audio for composition…"];
+
 const mono = "font-mono";
 const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40";
 const panel =
@@ -81,7 +84,9 @@ const CSS = `
 .ut-rise{opacity:0;animation:ut-rise .55s cubic-bezier(.22,1,.36,1) forwards;animation-delay:var(--d,0ms)}
 @keyframes ut-pop{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 .ut-pop{animation:ut-pop .2s cubic-bezier(.22,1,.36,1) both}
-@media (prefers-reduced-motion: reduce){.ut-rise,.ut-pop{animation:none;opacity:1}}
+@keyframes ut-indet{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
+.ut-indet{animation:ut-indet 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.ut-rise,.ut-pop{animation:none;opacity:1}.ut-indet{animation:none}}
 `;
 
 /* ────────────────────────────── Helpers ────────────────────────────── */
@@ -341,18 +346,21 @@ export function UploadTrackPage({
   const [commercialUse, setCommercialUse] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
+  const [stage, setStage] = useState(0);
+
+  useEffect(() => {
+    if (!submitting) return;
+    const id = window.setInterval(() => setStage((s) => (s + 1) % SUBMIT_STAGES.length), 2200);
+    return () => window.clearInterval(id);
+  }, [submitting]);
 
   const finalCode = code || nextCode(styleId);
   const styleName = styles.find((s) => s.id === styleId)?.name ?? "—";
   const bpmNum = Number(bpm);
   const bpmValid = bpmNum >= 40 && bpmNum <= 240;
 
-  // Simulated upload progress. Replace with a real upload (XHR/fetch) and report its progress here.
-  useEffect(() => {
-    if (!file) return;
-    const id = window.setInterval(() => setProgress((p) => (p >= 100 ? 100 : Math.min(100, p + 4 + Math.random() * 7))), 90);
-    return () => window.clearInterval(id);
-  }, [file]);
+  // Step-1 progress mirrors the real file analysis (duration/channels/sample rate).
+  // The actual upload happens on the final step via onCreate.
 
   // Read real duration, channels and sample rate from the file in the browser.
   useEffect(() => {
@@ -361,6 +369,7 @@ export function UploadTrackPage({
     void (async () => {
       setAnalysing(true);
       setMeta(null);
+      setProgress(35);
       try {
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (!Ctx) throw new Error("No AudioContext");
@@ -371,7 +380,10 @@ export function UploadTrackPage({
       } catch {
         if (!cancelled) setMeta(null);
       } finally {
-        if (!cancelled) setAnalysing(false);
+        if (!cancelled) {
+          setAnalysing(false);
+          setProgress(100);
+        }
       }
     })();
     return () => {
@@ -409,7 +421,7 @@ export function UploadTrackPage({
       ? !file
         ? "Upload an audio file to continue."
         : !done
-        ? "Waiting for the upload to finish…"
+        ? "Preparing the file…"
         : ""
       : step === 1
       ? !title.trim()
@@ -427,6 +439,7 @@ export function UploadTrackPage({
     }
     if (!file || submitting) return;
     setSubmitting(true);
+    setStage(0);
     void Promise.resolve(
       onCreate({
         styleId,
@@ -573,9 +586,11 @@ export function UploadTrackPage({
                       </div>
                       <div className="mt-4 flex items-center justify-between text-[12px]">
                         {done ? (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400"><Check className="h-3.5 w-3.5" strokeWidth={2.6} />Upload complete</span>
+                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400"><Check className="h-3.5 w-3.5" strokeWidth={2.6} />Ready to continue</span>
+                        ) : analysing ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-violet-600 dark:text-violet-300"><Loader2 className="h-3.5 w-3.5 animate-spin" />Analysing audio…</span>
                         ) : (
-                          <span className="font-medium text-violet-600 dark:text-violet-300">Uploading… {Math.round(progress)}%</span>
+                          <span className="font-medium text-violet-600 dark:text-violet-300">Preparing file… {Math.round(progress)}%</span>
                         )}
                         <span className="tabular-nums text-slate-400">{fmtMB(uploaded)} / {fmtMB(file.size)}</span>
                       </div>
@@ -755,12 +770,30 @@ export function UploadTrackPage({
               </button>
             )}
             <button type="button" onClick={next} disabled={!canContinue || submitting} className={btnPrimary}>
-              {step === STEPS.length - 1 ? "Create track" : "Continue"}
-              <ArrowRight className="h-4 w-4" />
+              {step === STEPS.length - 1 ? (submitting ? "Creating…" : "Create track") : "Continue"}
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
             </button>
           </div>
         </div>
       </div>
+
+      {/* Processing overlay while the track is being uploaded and prepared */}
+      {submitting && (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-[#0B0F1E]/60 p-4 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-label="Creating track">
+          <div className="ut-pop w-[min(420px,100%)] rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-white/10 dark:bg-[#0A0F1E]">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </span>
+            <h3 className="mt-4 text-[16px] font-semibold tracking-tight">Creating your track</h3>
+            <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-400" aria-live="polite">{SUBMIT_STAGES[stage]}</p>
+            {file && <p className="mt-3 truncate font-mono text-[11px] text-slate-400" title={file.name}>{file.name}</p>}
+            <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10" role="progressbar" aria-label="Upload in progress">
+              <div className="ut-indet h-full w-1/3 rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" />
+            </div>
+            <p className="mt-3 text-[11.5px] text-slate-400">This can take a moment for larger files. Please keep this page open.</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
