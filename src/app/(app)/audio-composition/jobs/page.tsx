@@ -378,20 +378,20 @@ export default function CompositionJobsPage() {
         )}
 
         {/* Tracklist */}
-        <section className="mt-8" aria-label="Composition jobs">
-          <div className={`hidden items-center gap-4 px-3 pb-3 text-[12px] text-[var(--mute)] xl:grid ${COLS}`}>
-            <button type="button" role="checkbox" aria-checked={allOn} aria-label="Select all visible jobs" onClick={() => setSel((s) => { const x = new Set(s); visible.forEach((j) => (allOn ? x.delete(j.id) : x.add(j.id))); return x; })} className={`grid h-5 w-5 place-items-center rounded-full border transition ${focus} ${allOn ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--paper)]" : "border-[var(--mute)]/40 hover:border-[var(--accent)]"}`}>{allOn && <Check className="h-3 w-3" />}</button>
+        <section className="mt-6" aria-label="Composition jobs">
+          <div className={`hidden items-center gap-3 px-2.5 pb-2 text-[11px] text-[var(--mute)] xl:grid ${COLS}`}>
+            <button type="button" role="checkbox" aria-checked={allOn} aria-label="Select all visible jobs" onClick={() => setSel((s) => { const x = new Set(s); visible.forEach((j) => (allOn ? x.delete(j.id) : x.add(j.id))); return x; })} className={`grid h-4 w-4 place-items-center rounded-full border transition ${focus} ${allOn ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--paper)]" : "border-[var(--mute)]/40 hover:border-[var(--accent)]"}`}>{allOn && <Check className="h-2.5 w-2.5" />}</button>
             <span>Track</span><span>Reason</span><span>Preview</span><span>Status</span>
-            <button type="button" onClick={() => { setSortNewest((v) => !v); bump(); }} className={`inline-flex items-center gap-1.5 justify-self-start rounded transition hover:text-[var(--ink)] ${focus}`}>{sortNewest ? "Newest" : "Oldest"}<ArrowUpDown className={`h-3.5 w-3.5 transition-transform duration-300 ${sortNewest ? "" : "rotate-180"}`} /></button>
+            <button type="button" onClick={() => { setSortNewest((v) => !v); bump(); }} className={`inline-flex items-center gap-1 justify-self-start rounded transition hover:text-[var(--ink)] ${focus}`}>{sortNewest ? "Newest" : "Oldest"}<ArrowUpDown className={`h-3 w-3 transition-transform duration-300 ${sortNewest ? "" : "rotate-180"}`} /></button>
             <span className="text-right">Actions</span>
           </div>
 
           <div key={tick}>
             {groups.map(([day, list]) => (
-              <div key={day} className="mb-8">
-                <div className="mb-2 flex items-baseline gap-3 px-3">
-                  <h2 className={`text-[20px] font-normal tracking-tight ${serif}`}>{dayLabel(day)}</h2>
-                  <span className="text-[12.5px] text-[var(--mute)]">{list.length} {list.length === 1 ? "composition" : "compositions"}</span>
+              <div key={day} className="mb-5">
+                <div className="mb-1.5 flex items-baseline gap-2 px-2.5">
+                  <h2 className={`text-[15px] font-normal tracking-tight ${serif}`}>{dayLabel(day)}</h2>
+                  <span className="text-[11px] text-[var(--mute)]">{list.length} {list.length === 1 ? "composition" : "compositions"}</span>
                   <span aria-hidden="true" className="h-px flex-1 bg-[var(--line)]" />
                 </div>
                 <ul>
@@ -402,59 +402,59 @@ export default function CompositionJobsPage() {
                     const idx = rowIndex++;
                     return (
                       <li key={j.id} className="cj-row" style={{ animationDelay: `${Math.min(idx, 10) * 45}ms` }}>
-                        <div className={`group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-3xl px-3 py-3 transition-colors duration-300 ${COLS} ${on || picked ? "" : "hover:bg-[var(--paper)]"}`} style={on ? { background: soft("--accent", 9) } : picked ? { background: soft("--accent", 6) } : undefined}>
+                        <div className={`group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2.5 py-2 transition-colors duration-300 ${COLS} ${on || picked ? "" : "hover:bg-[var(--paper)]"}`} style={on ? { background: soft("--accent", 9) } : picked ? { background: soft("--accent", 6) } : undefined}>
                           {/* Cover */}
                           <div className="group/cover relative">
-                            <button type="button" disabled={!ok} onClick={() => togglePlay(j.id)} aria-label={on ? `Pause ${j.track}` : `Play ${j.track}`} className={`relative block rounded-2xl ${focus} disabled:cursor-default`}>
-                              <Cover job={j} playing={on} />
-                              {ok && !on && <span className="absolute inset-0 grid place-items-center rounded-2xl bg-black/35 text-white opacity-0 transition-opacity duration-300 group-hover/cover:opacity-100"><Play className="ml-0.5 h-5 w-5 fill-current" /></span>}
-                              {on && <span className="absolute inset-0 grid place-items-center rounded-2xl bg-black/40 text-white opacity-0 transition-opacity group-hover/cover:opacity-100"><Pause className="h-5 w-5 fill-current" /></span>}
+                            <button type="button" disabled={!ok} onClick={() => togglePlay(j.id)} aria-label={on ? `Pause ${j.track}` : `Play ${j.track}`} className={`relative block rounded-xl ${focus} disabled:cursor-default`}>
+                              <Cover job={j} playing={on} size={44} />
+                              {ok && !on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/35 text-white opacity-0 transition-opacity duration-300 group-hover/cover:opacity-100"><Play className="ml-0.5 h-4 w-4 fill-current" /></span>}
+                              {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/40 text-white opacity-0 transition-opacity group-hover/cover:opacity-100"><Pause className="h-4 w-4 fill-current" /></span>}
                             </button>
-                            <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select job ${j.id}`} onClick={() => toggleSel(j.id)} className={`absolute -left-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border bg-[var(--paper)] shadow-sm transition ${focus} ${picked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--paper)] opacity-100" : `border-[var(--mute)]/40 ${sel.size ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}`}>{picked && <Check className="h-3 w-3" />}</button>
+                            <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select job ${j.id}`} onClick={() => toggleSel(j.id)} className={`absolute -left-1 -top-1 grid h-4 w-4 place-items-center rounded-full border bg-[var(--paper)] shadow-sm transition ${focus} ${picked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--paper)] opacity-100" : `border-[var(--mute)]/40 ${sel.size ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}`}>{picked && <Check className="h-2.5 w-2.5" />}</button>
                           </div>
 
                           {/* Title + id */}
                           <div className="min-w-0">
-                            <p className="truncate text-[15px] font-medium">{j.track}</p>
-                            <p className="mt-0.5 truncate text-[13px] text-[var(--mute)]">{j.subtitle}</p>
-                            <div className="mt-1.5 flex items-center gap-1">
-                              <span title={j.id} className="max-w-[150px] truncate font-mono text-[11.5px] text-[var(--mute)]">{j.id}</span>
-                              <button type="button" onClick={() => copyId(j.id)} aria-label="Copy job ID" title={copiedId === j.id ? "Copied" : "Copy job ID"} className={`grid h-6 w-6 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}>
-                                {copiedId === j.id ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Copy className="h-3.5 w-3.5" />}
+                            <p className="truncate text-[13px] font-medium">{j.track}</p>
+                            <p className="mt-0.5 truncate text-[11.5px] text-[var(--mute)]">{j.subtitle}</p>
+                            <div className="mt-1 flex items-center gap-1">
+                              <span title={j.id} className="max-w-[140px] truncate font-mono text-[10.5px] text-[var(--mute)]">{j.id}</span>
+                              <button type="button" onClick={() => copyId(j.id)} aria-label="Copy job ID" title={copiedId === j.id ? "Copied" : "Copy job ID"} className={`grid h-5 w-5 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}>
+                                {copiedId === j.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
                               </button>
                             </div>
-                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 xl:hidden"><StatusChip status={j.status} progress={j.progress} /><span className="text-[12px] text-[var(--mute)]">{j.reason}, {j.duration}</span></div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 xl:hidden"><StatusChip status={j.status} progress={j.progress} /><span className="text-[11px] text-[var(--mute)]">{j.reason}, {j.duration}</span></div>
                           </div>
 
                           {/* Reason */}
                           <div className="hidden xl:block">
-                            <p className="text-[13.5px]">{j.reason}</p>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="rounded-full bg-[var(--soft)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--mute)] ring-1 ring-inset ring-[var(--line)]">{j.product}</span><span className="inline-flex items-center gap-1 text-[12px] tabular-nums text-[var(--mute)]"><Clock className="h-3 w-3" />{j.duration}</span></div>
+                            <p className="text-[12px]">{j.reason}</p>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="rounded-full bg-[var(--soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--mute)] ring-1 ring-inset ring-[var(--line)]">{j.product}</span><span className="inline-flex items-center gap-0.5 text-[11px] tabular-nums text-[var(--mute)]"><Clock className="h-2.5 w-2.5" />{j.duration}</span></div>
                           </div>
 
                           {/* Preview */}
                           <div className="hidden min-w-0 xl:block">
-                            {ok ? <Wave seed={j.id} progress={on ? play!.p : 0} />
+                            {ok ? <Wave seed={j.id} progress={on ? play!.p : 0} height={24} bars={32} />
                               : j.status === "Processing" ? (
                                 <div>
-                                  <div className="h-1.5 overflow-hidden rounded-full" style={{ background: soft("--run", 16) }}><div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${j.progress}%`, background: "var(--run)" }} /></div>
-                                  <p className="cj-breathe mt-1.5 flex items-center gap-1.5 text-[12px] text-[var(--mute)]"><AudioLines className="h-3.5 w-3.5" />Blending speech and music</p>
+                                  <div className="h-1 overflow-hidden rounded-full" style={{ background: soft("--run", 16) }}><div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${j.progress}%`, background: "var(--run)" }} /></div>
+                                  <p className="cj-breathe mt-1 flex items-center gap-1 text-[11px] text-[var(--mute)]"><AudioLines className="h-3 w-3" />Blending speech and music</p>
                                 </div>
-                              ) : <p className="text-[12.5px] text-[var(--mute)]">{j.status === "Failed" ? "Mixing stopped. Open the error for details." : "Stopped before mixing began."}</p>}
+                              ) : <p className="text-[11px] text-[var(--mute)]">{j.status === "Failed" ? "Mixing stopped. Open the error for details." : "Stopped before mixing began."}</p>}
                           </div>
 
                           {/* Status */}
                           <div className="hidden xl:block"><StatusChip status={j.status} progress={j.progress} /></div>
 
                           {/* Created */}
-                          <p className="hidden text-[13px] tabular-nums xl:block">{j.createdAt.slice(11, 16)}<span className="text-[var(--mute)]">{j.createdAt.slice(16)}</span></p>
+                          <p className="hidden text-[11.5px] tabular-nums xl:block">{j.createdAt.slice(11, 16)}<span className="text-[var(--mute)]">{j.createdAt.slice(16)}</span></p>
 
                           {/* Actions */}
                           <div className="flex items-center justify-end gap-1">
-                            {ok && <button type="button" onClick={() => say("Download started")} aria-label="Download" title="Download" className={`grid h-9 w-9 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><Download className="h-4 w-4" /></button>}
-                            {j.status === "Failed" && <button type="button" className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition hover:brightness-95 ${focus}`} style={{ background: soft("--bad", 13), color: "var(--bad)" }}><AlertTriangle className="h-3.5 w-3.5" />View error</button>}
-                            {j.status === "Cancelled" && <button type="button" onClick={() => router.push(`/audio-composition/jobs/${j.id}`)} className={`inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--line)] px-3.5 text-[12.5px] font-medium transition hover:bg-[var(--soft)] ${focus}`}><FileText className="h-3.5 w-3.5" />View details</button>}
-                            <button type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu?.id === j.id} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu?.id === j.id ? null : { id: j.id, top: r.bottom + 150 > window.innerHeight ? r.top - 140 : r.bottom + 6, left: Math.max(8, r.right - 192) }); }} className={`grid h-9 w-9 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><MoreHorizontal className="h-4 w-4" /></button>
+                            {ok && <button type="button" onClick={() => say("Download started")} aria-label="Download" title="Download" className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><Download className="h-3.5 w-3.5" /></button>}
+                            {j.status === "Failed" && <button type="button" className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11.5px] font-medium transition hover:brightness-95 ${focus}`} style={{ background: soft("--bad", 13), color: "var(--bad)" }}><AlertTriangle className="h-3 w-3" />View error</button>}
+                            {j.status === "Cancelled" && <button type="button" onClick={() => router.push(`/audio-composition/jobs/${j.id}`)} className={`inline-flex h-8 items-center gap-1 rounded-full border border-[var(--line)] px-3 text-[11.5px] font-medium transition hover:bg-[var(--soft)] ${focus}`}><FileText className="h-3 w-3" />View details</button>}
+                            <button type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu?.id === j.id} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu?.id === j.id ? null : { id: j.id, top: r.bottom + 150 > window.innerHeight ? r.top - 140 : r.bottom + 6, left: Math.max(8, r.right - 192) }); }} className={`grid h-8 w-8 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--soft)] hover:text-[var(--ink)] ${focus}`}><MoreHorizontal className="h-3.5 w-3.5" /></button>
                           </div>
                         </div>
                       </li>
