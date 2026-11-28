@@ -650,11 +650,23 @@ function ProductionTimeline({ data }: { data: Day[] }) {
             );
           })}
         </div>
-        {hover !== null && (
-          <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-slate-200/70 bg-white/80 p-2.5 dark:border-white/[0.07] dark:bg-white/[0.025]">
-            {SERIES.map((series) => <div key={series.key} className="flex items-center gap-2"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: series.to }} /><span className="truncate text-[10px] text-slate-500">{series.label}</span><b className="ml-auto text-[11px] tabular-nums">{data[hover][series.key]}</b></div>)}
+        <div
+          className="grid transition-[grid-template-rows,opacity,transform,margin] duration-300 ease-out"
+          style={{
+            gridTemplateRows: hover !== null ? "1fr" : "0fr",
+            opacity: hover !== null ? 1 : 0,
+            transform: hover !== null ? "translateY(0)" : "translateY(-6px)",
+            marginTop: hover !== null ? 12 : 0,
+            pointerEvents: hover !== null ? "auto" : "none",
+          }}
+          aria-hidden={hover === null}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200/70 bg-white/80 p-2.5 dark:border-white/[0.07] dark:bg-white/[0.025]">
+              {SERIES.map((series) => <div key={series.key} className="flex items-center gap-2"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: series.to }} /><span className="truncate text-[10px] text-slate-500">{series.label}</span><b className="ml-auto text-[11px] tabular-nums">{hover !== null ? data[hover][series.key] : 0}</b></div>)}
+            </div>
           </div>
-        )}
+        </div>
         {grand === 0 && <p className="absolute inset-0 flex items-center justify-center bg-white/70 text-[13px] text-slate-400 dark:bg-[#0a1020]/70">No jobs in this period</p>}
       </div>
       <div className="flex items-center justify-between text-[10px] text-slate-400"><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-violet-400" />Each column represents one day</span><span>Hover or focus a column for details</span></div>

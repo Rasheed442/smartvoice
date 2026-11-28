@@ -12,16 +12,17 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft, AudioLines, Braces, Calendar, Check, CheckCircle2, Copy, Download, FileAudio, FileText, Gauge,
   GitBranch, HardDrive, Hash, Headphones, Info, Layers, Loader2, Mic, MoreVertical, Music2, Package, Pause,
-  Play, RefreshCw, ScrollText, SlidersHorizontal, Timer, Volume2, VolumeX, X, Ban, XCircle, AlertCircle, type LucideIcon,
+  Play, RefreshCw, ScrollText, SlidersHorizontal, Timer, Volume2, VolumeX, X, Ban, XCircle, AlertCircle, AlertTriangle, type LucideIcon,
 } from "lucide-react";
 
-import { useCompositionJob, useCompositionJobOutput } from "@/hooks/use-audio-composition";
-import type { CompositionJob, ComposedAudioOutput } from "@/types/audio-composition";
-import { useToast } from "@/components/toast";
+import { useCompositionJob, useCompositionJobOutput, useCreateCompositionJob } from "@/hooks/use-audio-composition";
+import { recoverSourceArtifact } from "@/api/audio-composition";
+import { useMusicTrack } from "@/hooks/use-music-catalogue";
+import { useCanMutate } from "@/hooks/use-permissions";
+import type { CompositionJob, RecoveredArtifact } from "@/types/audio-composition";
 
 /* Point these at your real paths */
 const ROUTES = { jobs: "/audio-composition/jobs" };
@@ -57,6 +58,28 @@ const STATUS: Record<JobStatus, { v: string; icon: LucideIcon }> = {
   Failed: { v: "--bad", icon: AlertCircle },
   Cancelled: { v: "--off", icon: XCircle },
 };
+
+/* View-model built from the API job + output + track responses */
+interface JobView {
+  id: string;
+  status: JobStatus;
+  idempotencyKey: string;
+  reason: string;
+  error: string;
+  createdAt: string;
+  completedAt: string;
+  product: string;
+  profile: string;
+  style: string;
+  attempt: number;
+  track: { code: string; title: string; bpm: number; key: string; seconds: number };
+  speech: { id: string; seconds: number; format: string; size: string; kind: string; voice: string };
+  output: { id: string; seconds: number; format: string; size: string; kind: string; bytes: number; checksum: string };
+  tech: { sampleRate: number; channels: string; bitrate: number };
+  duck: { on: boolean; db: number; ratio: number; threshold: number; attack: number; release: number };
+  timing: { intro: number; speechStart: number; fadeIn: number; fadeOut: number; outro: number; target: number; max: number };
+  loudness: { lufs: number; truePeak: number; musicGain: number; speechGain: number };
+}
 
 const CSS = `
 .cd{--bg:#F7F6FC;--paper:#FFFFFF;--soft:#F4F3FB;--ink:#12111F;--mute:#64748B;--line:#E4E2F0;--accent:#4F46E5;
@@ -104,17 +127,82 @@ function Wave({ seed, bars = 60, height = 28, progress = 0, onSeek }: { seed: st
   );
 }
 
-/* Simulated playback. Swap the timer for a real <audio> element. */
-function usePlayback(seconds: number, seed: string) {
+/* Playback backed by a real <audio> element when a source URL is available
+   (direct `src`, or lazily resolved via `getSrc`); falls back to a simulated
+   timer when there is no audio source. */
+function usePlayback(seconds: number, seed: string, src?: string | null, getSrc?: () => Promise<string | null>) {
   const [playing, setPlaying] = useState(false);
   const [p, setP] = useState(0);
-  useEffect(() => { setP(0); setPlaying(false); }, [seed]);
+  const [loading, setLoading] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const resolvedRef = useRef<string | null>(null);
+  const prefsRef = useRef({ volume: 1, muted: false });
+  const real = !!(src || getSrc);
+  const [prevSeed, setPrevSeed] = useState(seed);
+  if (prevSeed !== seed) {
+    setPrevSeed(seed);
+    setP(0); setPlaying(false); setLoading(false);
+  }
+
+  // Release the audio element when the seed changes or on unmount
   useEffect(() => {
-    if (!playing) return;
+    return () => { audioRef.current?.pause(); audioRef.current = null; resolvedRef.current = null; };
+  }, [seed]);
+
+  // Simulated progress fallback (only when there is no real audio source)
+  useEffect(() => {
+    if (real || !playing) return;
     const t = window.setInterval(() => setP((x) => { const n = x + 0.05 / seconds; if (n >= 1) { setPlaying(false); return 0; } return n; }), 50);
     return () => window.clearInterval(t);
-  }, [playing, seconds]);
-  return { playing, p, seconds, toggle: () => setPlaying((v) => !v), seek: (x: number) => setP(Math.min(0.99, Math.max(0, x))) };
+  }, [real, playing, seconds]);
+
+  const ensure = async (): Promise<HTMLAudioElement | null> => {
+    if (audioRef.current) return audioRef.current;
+    let url = resolvedRef.current ?? src ?? null;
+    if (!url && getSrc) {
+      setLoading(true);
+      try { url = await getSrc(); } catch { url = null; } finally { setLoading(false); }
+      if (url) resolvedRef.current = url;
+    }
+    if (!url) return null;
+    const a = new Audio(url);
+    a.volume = prefsRef.current.volume;
+    a.muted = prefsRef.current.muted;
+    a.addEventListener("timeupdate", () => { if (a.duration) setP(a.currentTime / a.duration); });
+    a.addEventListener("play", () => setPlaying(true));
+    a.addEventListener("pause", () => setPlaying(false));
+    a.addEventListener("ended", () => { setP(0); setPlaying(false); });
+    audioRef.current = a;
+    return a;
+  };
+
+  const toggle = async () => {
+    if (!real) { setPlaying((v) => !v); return; }
+    const a = audioRef.current;
+    if (a && !a.paused) { a.pause(); return; }
+    const el = await ensure();
+    if (!el) return;
+    try { await el.play(); } catch { setPlaying(false); }
+  };
+
+  const seek = (x: number) => {
+    const c = Math.min(0.999, Math.max(0, x));
+    const a = audioRef.current;
+    if (a?.duration) a.currentTime = c * a.duration;
+    setP(c);
+  };
+
+  const setVolume = (v: number) => {
+    const vol = Math.min(1, Math.max(0, v / 100));
+    prefsRef.current.volume = vol;
+    if (audioRef.current) audioRef.current.volume = vol;
+  };
+  const setMuted = (m: boolean) => {
+    prefsRef.current.muted = m;
+    if (audioRef.current) audioRef.current.muted = m;
+  };
+
+  return { playing, p, seconds, loading, toggle, seek, setVolume, setMuted };
 }
 type Playback = ReturnType<typeof usePlayback>;
 
@@ -140,20 +228,22 @@ function MoreMenu({ items, label }: { items: { label: string; icon: LucideIcon; 
   );
 }
 
-function Player({ seed, seconds, pb, big, name, menu }: { seed: string; seconds: number; pb?: Playback; big?: boolean; name: string; menu: { label: string; icon: LucideIcon; run: () => void }[] }) {
-  const own = usePlayback(seconds, seed);
-  const { playing, p, toggle, seek } = pb ?? own;
-  const [muted, setMuted] = useState(false);
-  const [vol, setVol] = useState(70);
+function Player({ seed, seconds, pb, big, name, menu, src, getSrc }: { seed: string; seconds: number; pb?: Playback; big?: boolean; name: string; menu: { label: string; icon: LucideIcon; run: () => void }[]; src?: string | null; getSrc?: () => Promise<string | null> }) {
+  const own = usePlayback(seconds, seed, src, getSrc);
+  const ctl = pb ?? own;
+  const { playing, p, toggle, seek, loading } = ctl;
+  const [muted, setMutedLocal] = useState(false);
+  const [vol, setVolLocal] = useState(70);
+  useEffect(() => { ctl.setVolume(vol); ctl.setMuted(muted); });
   return (
     <div className={`flex items-center gap-3 rounded-xl bg-[var(--soft)] ring-1 ring-inset ring-[var(--line)] ${big ? "px-4 py-3" : "px-3 py-2.5"}`}>
-      <button type="button" onClick={toggle} aria-label={playing ? `Pause ${name}` : `Play ${name}`} className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[0_8px_16px_-6px_rgba(79,70,229,0.7)] transition active:scale-90 ${focus} ${big ? "h-10 w-10" : "h-8 w-8"}`}>
-        {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+      <button type="button" onClick={toggle} disabled={loading} aria-label={playing ? `Pause ${name}` : `Play ${name}`} className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[0_8px_16px_-6px_rgba(79,70,229,0.7)] transition active:scale-90 disabled:opacity-60 ${focus} ${big ? "h-10 w-10" : "h-8 w-8"}`}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
       </button>
       <span className="w-[72px] shrink-0 text-[12px] tabular-nums text-[var(--mute)]">{mmss(p * seconds)} / {mmss(seconds)}</span>
       <div className="min-w-0 flex-1"><Wave seed={seed} progress={p} bars={big ? 96 : 40} height={big ? 34 : 24} onSeek={seek} /></div>
-      <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"} className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--paper)] hover:text-[var(--ink)] ${focus}`}>{muted || vol === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
-      {big && <input type="range" aria-label="Volume" min={0} max={100} value={muted ? 0 : vol} onChange={(e) => { setMuted(false); setVol(Number(e.target.value)); }} className="hidden w-24 shrink-0 sm:block" />}
+      <button type="button" onClick={() => { const m = !muted; setMutedLocal(m); ctl.setMuted(m); }} aria-label={muted ? "Unmute" : "Mute"} className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--mute)] transition hover:bg-[var(--paper)] hover:text-[var(--ink)] ${focus}`}>{muted || vol === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+      {big && <input type="range" aria-label="Volume" min={0} max={100} value={muted ? 0 : vol} onChange={(e) => { const v = Number(e.target.value); setMutedLocal(false); ctl.setMuted(false); setVolLocal(v); ctl.setVolume(v); }} className="hidden w-24 shrink-0 sm:block" />}
       <MoreMenu label={`More options for ${name}`} items={menu} />
     </div>
   );
@@ -178,7 +268,7 @@ function CopyBtn({ text, label, onCopy }: { text: string; label: string; onCopy:
 }
 
 /* ───────── Overview pieces ───────── */
-function Timeline({ playhead, JOB }: { playhead: number; JOB: any }) {
+function Timeline({ playhead, JOB }: { playhead: number; JOB: JobView }) {
   const T = JOB.timing, total = T.target;
   const speechMs = Math.round(JOB.speech.seconds * 1000);
   const speechEnd = T.speechStart + speechMs;
@@ -213,10 +303,10 @@ function Timeline({ playhead, JOB }: { playhead: number; JOB: any }) {
   );
 }
 
-function Lineage({ onCopy, large, JOB }: { onCopy: (t: string, m: string) => void; large?: boolean; JOB: any }) {
+function Lineage({ onCopy, large, JOB }: { onCopy: (t: string, m: string) => void; large?: boolean; JOB: JobView }) {
   const nodes = [
     { icon: Mic, title: "Source Audio Artifact", id: JOB.speech.id, meta: [JOB.speech.kind, s3(JOB.speech.seconds * 1000), `${JOB.speech.format} (${JOB.speech.size})`] },
-    { icon: Music2, title: "Composition Job (This Job)", id: "78dce631-cfc0-43fb-8aa5-bf3089cab8b6", meta: [JOB.reason, `Attempt: ${JOB.attempt}`, JOB.track.code], status: true },
+    { icon: Music2, title: "Composition Job (This Job)", id: JOB.id, meta: [JOB.reason, `Attempt: ${JOB.attempt}`, JOB.track.code], status: true },
     { icon: FileAudio, title: "Output Audio Artifact", id: JOB.output.id, meta: [JOB.output.kind, s3(JOB.output.seconds * 1000), `${JOB.output.format} (${JOB.output.size})`] },
   ];
   return (
@@ -255,7 +345,7 @@ function Tile({ icon: I, label, value, sub, copy, onCopy, className = "", mono }
   );
 }
 
-function SummaryRows({ JOB }: { JOB: any }) {
+function SummaryRows({ JOB }: { JOB: JobView }) {
   const rows: [LucideIcon, string, string][] = [
     [Package, "Product Code", JOB.product], [Layers, "Composition Profile", JOB.profile], [FileText, "Style / Resolved Style", JOB.style],
     [Music2, "Music Track", `${JOB.track.code} — ${JOB.track.title}`], [Gauge, "BPM / Musical Key", `${JOB.track.bpm} BPM / ${JOB.track.key}`],
@@ -274,7 +364,7 @@ function SummaryRows({ JOB }: { JOB: any }) {
 }
 
 /* ───────── Other tabs ───────── */
-function ParametersTab({ JOB }: { JOB: any }) {
+function ParametersTab({ JOB }: { JOB: JobView }) {
   const groups: [string, [string, string][]][] = [
     ["Ducking", [["Enabled", JOB.duck.on ? "Yes" : "No"], ["Reduction", `${JOB.duck.db.toFixed(1)} dB`], ["Ratio", `${JOB.duck.ratio.toFixed(2)} : 1`], ["Threshold", JOB.duck.threshold.toFixed(5)], ["Attack", `${JOB.duck.attack} ms`], ["Release", `${JOB.duck.release} ms`]]],
     ["Timing", [["Intro", s3(JOB.timing.intro)], ["Speech starts", s3(JOB.timing.speechStart)], ["Fade in", s3(JOB.timing.fadeIn)], ["Fade out", s3(JOB.timing.fadeOut)], ["Outro", s3(JOB.timing.outro)]]],
@@ -292,11 +382,11 @@ function ParametersTab({ JOB }: { JOB: any }) {
   );
 }
 
-function ArtifactsTab({ onCopy, say, JOB }: { onCopy: (t: string, m: string) => void; say: (m: string) => void; JOB: any }) {
+function ArtifactsTab({ onCopy, JOB, onDownload }: { onCopy: (t: string, m: string) => void; JOB: JobView; onDownload: (k: "speech" | "instrumental" | "output") => void }) {
   const items = [
-    { icon: Mic, title: "Source speech", id: JOB.speech.id, kind: JOB.speech.kind, dur: s3(JOB.speech.seconds * 1000), fmt: `${JOB.speech.format}, ${JOB.speech.size}` },
-    { icon: Music2, title: "Instrumental", id: JOB.track.code, kind: "MUSIC_TRACK", dur: s3(JOB.track.seconds * 1000), fmt: `${JOB.track.bpm} BPM, ${JOB.track.key}` },
-    { icon: FileAudio, title: "Composed output", id: JOB.output.id, kind: JOB.output.kind, dur: s3(JOB.output.seconds * 1000), fmt: `${JOB.output.format}, ${JOB.output.size}` },
+    { icon: Mic, title: "Source speech", id: JOB.speech.id, kind: JOB.speech.kind, dur: s3(JOB.speech.seconds * 1000), fmt: `${JOB.speech.format}, ${JOB.speech.size}`, dl: "speech" as const },
+    { icon: Music2, title: "Instrumental", id: JOB.track.code, kind: "MUSIC_TRACK", dur: s3(JOB.track.seconds * 1000), fmt: `${JOB.track.bpm} BPM, ${JOB.track.key}`, dl: "instrumental" as const },
+    { icon: FileAudio, title: "Composed output", id: JOB.output.id, kind: JOB.output.kind, dur: s3(JOB.output.seconds * 1000), fmt: `${JOB.output.format}, ${JOB.output.size}`, dl: "output" as const },
   ];
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -304,14 +394,14 @@ function ArtifactsTab({ onCopy, say, JOB }: { onCopy: (t: string, m: string) => 
         <Card key={a.title} title={a.title} delay={i * 60} right={<span className="rounded-full px-2 py-0.5 font-mono text-[10.5px]" style={{ background: soft("--accent", 12), color: "var(--accent)" }}>{a.kind}</span>}>
           <div className="flex items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl" style={{ background: soft("--accent", 11), color: "var(--accent)" }}><a.icon className="h-5 w-5" /></span>
             <div className="min-w-0"><div className="flex items-center gap-1"><span className="truncate font-mono text-[11.5px]">{a.id}</span><CopyBtn text={a.id} label="ID" onCopy={onCopy} /></div><p className="text-[12px] text-[var(--mute)]">{a.dur}, {a.fmt}</p></div></div>
-          <button type="button" onClick={() => say("Download started")} className={`${outlineBtn} mt-3 w-full`}><Download className="h-3.5 w-3.5" />Download</button>
+          <button type="button" onClick={() => void onDownload(a.dl)} className={`${outlineBtn} mt-3 w-full`}><Download className="h-3.5 w-3.5" />Download</button>
         </Card>
       ))}
     </div>
   );
 }
 
-function RawJson({ onCopy, id, JOB }: { onCopy: (t: string, m: string) => void; id: string; JOB: any }) {
+function RawJson({ onCopy, id, JOB }: { onCopy: (t: string, m: string) => void; id: string; JOB: JobView }) {
   const json = useMemo(() => JSON.stringify({
     id, status: JOB.status.toUpperCase(), product: JOB.product, idempotencyKey: JOB.idempotencyKey, generationReason: JOB.reason, attempt: JOB.attempt,
     createdAt: JOB.createdAt.replace(" ", "T") + "Z", completedAt: JOB.completedAt.replace(" ", "T") + "Z",
@@ -338,26 +428,68 @@ const TABS: { id: string; label: string; icon: LucideIcon }[] = [
 ];
 
 export default function JobDetailsClient({ jobId }: { jobId: string }) {
-  const router = useRouter();
-  const { toast } = useToast();
   const [tab, setTab] = useState("overview");
   const [logs, setLogs] = useState(false);
-  const [regen, setRegen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
-  
+
+  const canMutate = useCanMutate();
+  const createJob = useCreateCompositionJob();
   const { data: job, isLoading: jobLoading, error: jobError } = useCompositionJob(jobId);
-  const { data: output, isLoading: outputLoading } = useCompositionJobOutput(jobId);
-  
-  const main = usePlayback(output?.durationMs ? output.durationMs / 1000 : 15, jobId);
+  const { data: output } = useCompositionJobOutput(jobId, job?.status === "COMPLETED");
+  const { data: prevJob } = useCompositionJob(job?.previousCompositionJobId ?? "");
+  const instTrackId = job?.musicTrackId || job?.compositionParameters?.musicTrackId || null;
+  const { data: instTrack } = useMusicTrack(instTrackId);
+  const speechArtifactRef = useRef<RecoveredArtifact | null>(null);
+
+  const main = usePlayback(output?.durationMs ? output.durationMs / 1000 : 15, jobId, output?.mediaUrl ?? null);
 
   const say = (m: string) => { setToastMsg(m); window.setTimeout(() => setToastMsg((t) => (t === m ? "" : t)), 2400); };
   const copy = async (text: string, msg: string) => { try { await navigator.clipboard.writeText(text); say(msg); } catch { say("Couldn't copy"); } };
-  const regenerate = () => { setRegen(true); window.setTimeout(() => { setRegen(false); say("Regeneration queued"); }, 1200); };
+  const regenerate = async () => {
+    if (!job || createJob.isPending) return;
+    const styleCode = instTrack?.style?.code;
+    if (!styleCode) { say("Couldn't resolve the music style for this job"); return; }
+    try {
+      await createJob.mutateAsync({
+        conversationId: job.conversationId,
+        sourceAudioArtifactId: job.sourceAudioArtifactId,
+        styleSelection: styleCode,
+        profileCode: job.compositionParameters?.profileCode ?? null,
+        previousCompositionJobId: job.id,
+        generationReason: "CUSTOMER_REGENERATION",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      say("Regeneration queued");
+    } catch {
+      say("Failed to queue regeneration");
+    }
+  };
+  const downloadMedia = async (url: string | null | undefined, name: string) => {
+    if (!url) { say("No audio file available yet"); return; }
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("bad status");
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      say("Download started");
+    } catch {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.click();
+      say("Download started");
+    }
+  };
   
   // Map API data to UI format
   const uiStatus = job ? mapJobStatus(job.status) : "Processing";
   const st = STATUS[uiStatus], StIcon = st.icon;
-  const menu = (name: string) => [{ label: "Download", icon: Download, run: () => say("Download started") }, { label: "Copy link", icon: Copy, run: () => copy(`${name}`, "Link copied") }];
 
   if (jobLoading) {
     return (
@@ -378,7 +510,10 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
   }
 
   // Build UI data from API response
+  const instAsset = instTrack?.preparedAsset ?? instTrack?.originalAsset ?? null;
+  const instSeconds = (instAsset?.durationMs ?? 60_000) / 1000;
   const JOB = {
+    id: job.id,
     status: uiStatus,
     idempotencyKey: job.idempotencyKey,
     reason: job.generationReason,
@@ -387,7 +522,14 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
     product: job.productCode,
     profile: job.compositionParameters.profileCode,
     style: job.compositionParameters.settings.profileCode,
-    track: { code: job.compositionParameters.musicTrackCode || "", title: "", bpm: job.compositionParameters.musicBpm || 0, key: job.compositionParameters.musicKey || "", seconds: 60 },
+    error: job.errorMessage ?? "",
+    track: {
+      code: job.compositionParameters.musicTrackCode || instTrack?.code || "",
+      title: instTrack?.title || "",
+      bpm: instTrack?.bpm ?? job.compositionParameters.musicBpm ?? 0,
+      key: instTrack?.musicalKey || job.compositionParameters.musicKey || "",
+      seconds: instSeconds,
+    },
     speech: { id: job.sourceAudioArtifactId, seconds: job.compositionParameters.speechDurationMs / 1000, format: "MP3", size: "Unknown", kind: "AI_GENERATED_SPEECH", voice: "AI Generated" },
     output: output ? {
       id: output.artifactId,
@@ -404,6 +546,48 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
     loudness: { lufs: job.compositionParameters.targetLoudnessLufs, truePeak: job.compositionParameters.truePeakDb, musicGain: job.compositionParameters.musicGainDb, speechGain: job.compositionParameters.speechGainDb },
     attempt: job.attemptCount,
   };
+
+  // Lazily resolve the source speech artifact (POST .../source-artifacts/recover)
+  const getSpeechArtifact = async () => {
+    if (!speechArtifactRef.current) {
+      speechArtifactRef.current = await recoverSourceArtifact({ generationJobId: job.generationJobId });
+    }
+    return speechArtifactRef.current;
+  };
+  const speechSrc = async () => (await getSpeechArtifact()).mediaUrl;
+
+  const sameInstrumental = !!(prevJob && (prevJob.musicTrackId === job.musicTrackId
+    || (prevJob.compositionParameters?.musicTrackCode && prevJob.compositionParameters.musicTrackCode === job.compositionParameters?.musicTrackCode)));
+
+  const downloadArtifact = async (kind: "speech" | "instrumental" | "output") => {
+    try {
+      if (kind === "output") {
+        if (output?.mediaUrl) await downloadMedia(output.mediaUrl, output.mediaFileName || `${jobId}.audio`);
+        else say("No composed audio available yet");
+      } else if (kind === "speech") {
+        const a = await getSpeechArtifact();
+        await downloadMedia(a.mediaUrl, a.mediaFileName);
+      } else {
+        if (instAsset) await downloadMedia(instAsset.mediaUrl, instAsset.fileName);
+        else say("No instrumental audio available");
+      }
+    } catch {
+      say("Download failed");
+    }
+  };
+
+  const composedMenu = [
+    { label: "Download", icon: Download, run: () => void downloadArtifact("output") },
+    { label: "Copy link", icon: Copy, run: () => { if (output?.mediaUrl) void copy(output.mediaUrl, "Link copied"); else say("No audio file yet"); } },
+  ];
+  const speechMenu = [
+    { label: "Download", icon: Download, run: () => void downloadArtifact("speech") },
+    { label: "Copy artifact ID", icon: Copy, run: () => void copy(JOB.speech.id, "Artifact ID copied") },
+  ];
+  const instMenu = [
+    { label: "Download", icon: Download, run: () => void downloadArtifact("instrumental") },
+    { label: "Copy track code", icon: Copy, run: () => void copy(JOB.track.code, "Track code copied") },
+  ];
 
   return (
     <div className="cd relative min-h-full px-4 py-4 xl:px-5">
@@ -426,9 +610,9 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setLogs(true)} className={outlineBtn}><ScrollText className="h-3.5 w-3.5" />View Logs</button>
-            <button type="button" onClick={regenerate} disabled={regen} className={outlineBtn}><RefreshCw className={`h-3.5 w-3.5 ${regen ? "animate-spin" : ""}`} />Regenerate</button>
-            <button type="button" disabled={JOB.status !== "Processing"} className={outlineBtn}><Ban className="h-3.5 w-3.5" />Cancel</button>
-            <button type="button" onClick={() => say("Download started")} className={primaryBtn}><Download className="h-3.5 w-3.5" />Download</button>
+            <button type="button" onClick={() => void regenerate()} disabled={createJob.isPending || !canMutate} title={!canMutate ? "You don't have permission to regenerate compositions" : undefined} className={outlineBtn}><RefreshCw className={`h-3.5 w-3.5 ${createJob.isPending ? "animate-spin" : ""}`} />Regenerate</button>
+            <button type="button" disabled={JOB.status !== "Processing" || !canMutate} title={!canMutate ? "You don't have permission to cancel jobs" : undefined} className={outlineBtn}><Ban className="h-3.5 w-3.5" />Cancel</button>
+            <button type="button" onClick={() => void downloadArtifact("output")} className={primaryBtn}><Download className="h-3.5 w-3.5" />Download</button>
           </div>
         </header>
 
@@ -449,6 +633,25 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
           ))}
         </dl>
 
+        {/* Failure reason */}
+        {JOB.status === "Failed" && (
+          <div className="cd-in mt-4 flex items-start gap-3 rounded-2xl border px-4 py-3" style={{ borderColor: "color-mix(in srgb, var(--bad) 35%, transparent)", background: "color-mix(in srgb, var(--bad) 7%, var(--paper))", animationDelay: "100ms" }}>
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--bad)" }} />
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold" style={{ color: "var(--bad)" }}>Composition failed</p>
+              <p className="mt-0.5 break-words text-[12.5px] text-[var(--mute)]">{JOB.error || "The server did not provide an error message."}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Reused instrumental warning */}
+        {sameInstrumental && prevJob && (
+          <div className="cd-in mt-4 flex items-start gap-3 rounded-2xl border px-4 py-3" style={{ borderColor: "color-mix(in srgb, #F59E0B 45%, transparent)", background: "color-mix(in srgb, #F59E0B 8%, var(--paper))", animationDelay: "120ms" }}>
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "#D97706" }} />
+            <p className="text-[12.5px] text-[var(--ink)]"><b>Reused instrumental.</b> This composition reuses the same music track (<span className="font-mono">{JOB.track.code}</span>) as the previous job.</p>
+          </div>
+        )}
+
         {/* Tabs */}
         <div role="tablist" aria-label="Composition sections" className="mt-4 flex gap-1 overflow-x-auto border-b border-[var(--line)] [scrollbar-width:none]">
           {TABS.map(({ id, label, icon: I }) => {
@@ -467,11 +670,11 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
               <div className="min-w-0 space-y-4">
                 <Card title="Composed Audio (NameTune Preview)">
-                  <Player big seed="main" seconds={JOB.output.seconds} pb={main} name="composed audio" menu={menu("composed-audio")} />
+                  <Player big seed="main" seconds={JOB.output.seconds} pb={main} name="composed audio" menu={composedMenu} />
                 </Card>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <Card title={`Source Speech (${JOB.speech.voice})`} delay={40}><Player seed={JOB.speech.id} seconds={JOB.speech.seconds} name="source speech" menu={menu("source-speech")} /></Card>
-                  <Card title={`Instrumental (${JOB.track.code})`} delay={80}><Player seed={JOB.track.code} seconds={60} name="instrumental" menu={menu("instrumental")} /></Card>
+                  <Card title={`Source Speech (${JOB.speech.voice})`} delay={40}><Player seed={JOB.speech.id} seconds={JOB.speech.seconds} getSrc={speechSrc} name="source speech" menu={speechMenu} /></Card>
+                  <Card title={`Instrumental (${JOB.track.code})`} delay={80}><Player seed={JOB.track.code} seconds={JOB.track.seconds} src={instAsset?.mediaUrl ?? null} name="instrumental" menu={instMenu} /></Card>
                 </div>
                 <Card title={`Arrangement Timeline (${(JOB.timing.target / 1000).toFixed(2)} s)`} delay={120}><Timeline playhead={main.p} JOB={JOB} /></Card>
                 <Card title="Technical Metadata" delay={160}>
@@ -480,6 +683,7 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
                     <Tile icon={AudioLines} label="Sample Rate" value={`${JOB.tech.sampleRate.toLocaleString()} Hz`} />
                     <Tile icon={Headphones} label="Channels" value={JOB.tech.channels} />
                     <Tile icon={Gauge} label="Bitrate" value={`${JOB.tech.bitrate} kbps`} />
+                    <Tile icon={RefreshCw} label="Attempts" value={String(JOB.attempt)} />
                     <Tile icon={HardDrive} label="File Size" value={`${JOB.output.bytes.toLocaleString()} B`} />
                     <Tile icon={Hash} label="Checksum (SHA-256)" value={JOB.output.checksum} mono copy onCopy={copy} className="col-span-2" />
                     <Tile icon={Music2} label="Music Track" value={JOB.track.code} sub={JOB.track.title} className="col-span-2 lg:col-span-1" />
@@ -487,13 +691,45 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
                 </Card>
               </div>
               <div className="min-w-0 space-y-4">
+                {job.previousCompositionJobId && (
+                  <Card title="Compare with Previous" delay={30}>
+                    {prevJob ? (
+                      <div>
+                        <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 pb-1.5 text-[10.5px] font-medium uppercase tracking-wide text-[var(--mute)]">
+                          <span>Setting</span><span className="text-right">This job</span><span className="text-right">Previous</span>
+                        </div>
+                        <dl className="divide-y divide-[var(--line)]/70">
+                          {([
+                            ["Status", JOB.status, mapJobStatus(prevJob.status)],
+                            ["Created", JOB.createdAt, prevJob.createdAt.slice(0, 16).replace("T", " ")],
+                            ["Duration", s3(JOB.output.seconds * 1000), s3(prevJob.compositionParameters?.compositionDurationMs ?? prevJob.compositionParameters?.targetDurationMs ?? 0)],
+                            ["Music track", JOB.track.code, prevJob.compositionParameters?.musicTrackCode ?? "—"],
+                            ["Profile", JOB.profile, prevJob.compositionParameters?.profileCode ?? "—"],
+                            ["Attempts", String(JOB.attempt), String(prevJob.attemptCount)],
+                          ] as [string, string, string][]).map(([k, cur, prev]) => (
+                            <div key={k} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 py-[7px] text-[12px]">
+                              <dt className="text-[var(--mute)]">{k}</dt>
+                              <dd className="truncate text-right font-medium" title={cur}>{cur}</dd>
+                              <dd className={`truncate text-right ${cur === prev ? "text-[var(--mute)]" : "font-medium"}`} title={prev}>{prev}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <Link href={`/audio-composition/jobs/${prevJob.id}`} className={`mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--accent)] transition hover:underline ${focus}`}>
+                          <GitBranch className="h-3.5 w-3.5" />Open previous composition
+                        </Link>
+                      </div>
+                    ) : (
+                      <p className="flex items-center gap-2 text-[12.5px] text-[var(--mute)]"><Loader2 className="h-3.5 w-3.5 animate-spin" />Loading previous job…</p>
+                    )}
+                  </Card>
+                )}
                 <Card title="Job Lineage" delay={60}><Lineage onCopy={copy} JOB={JOB} /></Card>
                 <Card title="Composition Summary" delay={120}><SummaryRows JOB={JOB} /></Card>
               </div>
             </div>
           )}
           {tab === "parameters" && <ParametersTab JOB={JOB} />}
-          {tab === "artifacts" && <ArtifactsTab onCopy={copy} say={say} JOB={JOB} />}
+          {tab === "artifacts" && <ArtifactsTab onCopy={copy} JOB={JOB} onDownload={(k) => void downloadArtifact(k)} />}
           {tab === "lineage" && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]"><Card title="Job Lineage"><Lineage onCopy={copy} large JOB={JOB} /></Card><Card title="Composition Summary"><SummaryRows JOB={JOB} /></Card></div>}
           {tab === "json" && <RawJson onCopy={copy} id={jobId} JOB={JOB} />}
         </div>

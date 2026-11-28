@@ -8,9 +8,8 @@
   · Nothing has a fixed minimum width, so it sits next to your sidebar without sideways scrolling
 */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle, AudioLines, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, FileAudio,
   FolderOpen, Globe, HardDrive, Info, Layers, Loader2, Music2, Pause, Play, Plus, Repeat, RefreshCw, Settings2,
@@ -19,6 +18,7 @@ import {
 
 import { useMusicStyles, useMusicTracks } from "@/hooks/use-music-catalogue";
 import { useCompositionProfiles, useCreateCompositionJob } from "@/hooks/use-audio-composition";
+import { useCanMutate } from "@/hooks/use-permissions";
 import { useToast } from "@/components/toast";
 
 /* Point these at your real paths */
@@ -46,8 +46,6 @@ const STYLES = [
   { id: "HIPHOP", name: "Hip-Hop", desc: "Contemporary urban beat", hue: "#F59E0B" },
   { id: "POP", name: "Pop", desc: "Upbeat and versatile", hue: "#EC4899" },
 ];
-
-interface Track { code: string; title: string; style: string; bpm: number; key: string; prepared: number; loopable: boolean; commercial: boolean; licensed: boolean }
 
 interface Settings {
   duck: boolean; threshold: number; ratio: number; attack: number; release: number;
@@ -117,31 +115,34 @@ function Player({ seed, seconds, name, onDownload, audioUrl }: { seed: string; s
   const [p, setP] = useState(0);
   const [muted, setMuted] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
+  const playerKey = `${seed}|${audioUrl ?? ""}`;
+  const [prevKey, setPrevKey] = useState(playerKey);
+  if (prevKey !== playerKey) {
+    setPrevKey(playerKey);
     setP(0);
     setPlaying(false);
-    if (audioUrl) {
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-      const onTime = () => setP(audio.duration ? audio.currentTime / audio.duration : 0);
-      const onPlay = () => setPlaying(true);
-      const onPause = () => setPlaying(false);
-      const onEnded = () => { setPlaying(false); setP(0); };
-      audio.addEventListener("timeupdate", onTime);
-      audio.addEventListener("play", onPlay);
-      audio.addEventListener("pause", onPause);
-      audio.addEventListener("ended", onEnded);
-      return () => {
-        audio.pause();
-        audio.removeEventListener("timeupdate", onTime);
-        audio.removeEventListener("play", onPlay);
-        audio.removeEventListener("pause", onPause);
-        audio.removeEventListener("ended", onEnded);
-        audioRef.current = null;
-      };
-    }
-    return undefined;
+  }
+
+  useEffect(() => {
+    if (!audioUrl) return undefined;
+    const audio = new Audio(audioUrl);
+    audioRef.current = audio;
+    const onTime = () => setP(audio.duration ? audio.currentTime / audio.duration : 0);
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onEnded = () => { setPlaying(false); setP(0); };
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("ended", onEnded);
+    return () => {
+      audio.pause();
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("ended", onEnded);
+      audioRef.current = null;
+    };
   }, [seed, audioUrl]);
 
   useEffect(() => {
@@ -313,12 +314,12 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 /* ───────── Page ───────── */
 export default function CreateCompositionPage() {
-  const router = useRouter();
   const { toast: showToast } = useToast();
   const { data: apiStyles } = useMusicStyles();
   const { data: apiTracks } = useMusicTracks();
   const { data: apiProfiles } = useCompositionProfiles();
   const createJob = useCreateCompositionJob();
+  const canMutate = useCanMutate();
   
   const [artifactId, setArtifactId] = useState("");
   const [product, setProduct] = useState("NAME_TUNE");
@@ -330,30 +331,20 @@ export default function CreateCompositionPage() {
   const [showProfile, setShowProfile] = useState(false);
   const [useDefaults, setUseDefaults] = useState(true);
   const [custom, setCustom] = useState<Settings>(BASE);
-  const [idemKey, setIdemKey] = useState("");
+  const instanceId = useId();
+  const [idemKey, setIdemKey] = useState(() => `${product.toLowerCase().replace(/_/g, "")}-composition-${instanceId.replace(/[^a-z0-9]/gi, "")}`);
   const [browse, setBrowse] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [toast, setToast] = useState("");
 
-  // Set initial values when data loads
-  useEffect(() => {
-    if (apiStyles && apiStyles.length > 0 && !styleId) {
-      setStyleId(apiStyles[0].code);
-    }
-  }, [apiStyles, styleId]);
-
-  useEffect(() => {
-    if (apiProfiles && apiProfiles.length > 0 && !profileId) {
-      setProfileId(apiProfiles[0].code);
-    }
-  }, [apiProfiles, profileId]);
-
-  useEffect(() => {
-    if (!idemKey) {
-      setIdemKey(`${product.toLowerCase().replace(/_/g, "")}-composition-${Date.now()}`);
-    }
-  }, [product, idemKey]);
+  // Set initial values when data loads (render-time adjustment pattern)
+  if (apiStyles && apiStyles.length > 0 && !styleId) {
+    setStyleId(apiStyles[0].code);
+  }
+  if (apiProfiles && apiProfiles.length > 0 && !profileId) {
+    setProfileId(apiProfiles[0].code);
+  }
 
   const say = (m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? "" : t)), 2400); };
   const copy = async (text: string, msg: string) => { try { await navigator.clipboard.writeText(text); say(msg); } catch { say("Couldn't copy"); } };
@@ -423,7 +414,7 @@ export default function CreateCompositionPage() {
   if (eff.target < eff.intro + speechMs) issues.push(`Target is shorter than intro plus speech (${(eff.intro + speechMs).toLocaleString()} ms).`);
 
   const done = [!!artifactId, !!product, !!track, !!profileId, issues.length === 0, idemKey.trim().length > 0];
-  const canSubmit = done.every(Boolean) && !submitting && !createJob.isPending;
+  const canSubmit = done.every(Boolean) && !submitting && !createJob.isPending && canMutate;
 
   const pickStyle = (id: string) => { setStyleId(id); setTrackCode(""); };
   const toggleDefaults = (v: boolean) => { if (!v) setCustom(profile?.s || BASE); setUseDefaults(v); };
@@ -619,7 +610,7 @@ export default function CreateCompositionPage() {
               </div>
 
               <div className="mt-auto space-y-2 pt-4">
-                {!canSubmit && !submitting && <p className="text-center text-[11.5px] text-[var(--mute)]">{issues[0] ?? "Complete steps 1 to 4 to continue."}</p>}
+                {!canSubmit && !submitting && <p className="text-center text-[11.5px] text-[var(--mute)]">{!canMutate ? "You don't have permission to create compositions." : issues[0] ?? "Complete steps 1 to 4 to continue."}</p>}
                 <button type="button" onClick={submit} disabled={!canSubmit} className={`${primaryBtn} group`}>
                   {submitting ? <><Loader2 className="h-4 w-4 animate-spin" />Creating…</> : <><Play className="h-3.5 w-3.5 transition-transform group-hover:scale-110" />Create Composition</>}
                 </button>

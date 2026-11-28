@@ -524,7 +524,7 @@ export function UploadTrackPage({
             <h2 className="text-[19px] font-medium tracking-tight">{STEPS[step].title}</h2>
             <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">{STEPS[step].desc}</p>
 
-            <div key={step} className="ut-rise mt-6 space-y-5">
+            <div key={step} className="ut-rise mt-6 space-y-5 cursor-pointer">
               {/* ───── Step 1: Audio file ───── */}
               {step === 0 && (
                 <>
@@ -542,7 +542,7 @@ export function UploadTrackPage({
                       setDrag(false);
                       pick(e.dataTransfer.files?.[0]);
                     }}
-                    className={`group flex w-full flex-col items-center gap-3.5 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all duration-300 ${focusRing} ${
+                    className={`cursor-pointer group flex w-full flex-col items-center gap-3.5 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all duration-300 ${focusRing} ${
                       drag
                         ? "scale-[1.01] border-violet-500 bg-violet-50 dark:bg-violet-500/10"
                         : "border-violet-200 bg-violet-50/30 hover:border-violet-400 hover:bg-violet-50/60 dark:border-violet-400/25 dark:bg-white/[0.02]"

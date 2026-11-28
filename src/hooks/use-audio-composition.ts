@@ -71,25 +71,30 @@ export function useCompositionJobs(params?: {
   });
 }
 
+const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
+
 /**
- * Get composition job by ID
+ * Get composition job by ID — polls every 5s until the job reaches a
+ * terminal status (COMPLETED / FAILED / CANCELLED).
  */
 export function useCompositionJob(jobId: string) {
   return useQuery({
     queryKey: audioCompositionKeys.job(jobId),
     queryFn: () => getCompositionJob(jobId),
     enabled: !!jobId,
+    refetchInterval: (query) =>
+      TERMINAL_STATUSES.has(query.state.data?.status ?? "") ? false : 5000,
   });
 }
 
 /**
  * Get composed audio output for a job
  */
-export function useCompositionJobOutput(jobId: string) {
+export function useCompositionJobOutput(jobId: string, enabled = true) {
   return useQuery({
     queryKey: audioCompositionKeys.jobOutput(jobId),
     queryFn: () => getCompositionJobOutput(jobId),
-    enabled: !!jobId,
+    enabled: !!jobId && enabled,
   });
 }
 

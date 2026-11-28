@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { useRecoverSourceArtifact } from "@/hooks/use-audio-composition";
+import { useCanMutate } from "@/hooks/use-permissions";
 import type { RecoveredArtifact } from "@/types/audio-composition";
 
 /* ───────── Tokens ───────── */
@@ -154,6 +155,7 @@ function RowMenu({ items, label }: { items: { label: string; icon: LucideIcon; r
 /* ───────── Page ───────── */
 export default function SourceArtifactRecoveryPage() {
   const recover = useRecoverSourceArtifact();
+  const canMutate = useCanMutate();
   const [jobId, setJobId] = useState("");
   const [results, setResults] = useState<RecoveredArtifact[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -166,7 +168,7 @@ export default function SourceArtifactRecoveryPage() {
 
   const submit = async () => {
     const id = jobId.trim();
-    if (!id || recover.isPending) return;
+    if (!id || recover.isPending || !canMutate) return;
     try {
       const r = await recover.mutateAsync({ generationJobId: id });
       setResults((prev) => (prev.some((x) => x.artifactId === r.artifactId) ? prev : [r, ...prev]));
@@ -245,7 +247,7 @@ export default function SourceArtifactRecoveryPage() {
                 <p className="mt-1.5 text-[12px] text-[var(--bad)]">{recover.error instanceof Error ? recover.error.message : "Recovery failed — check the generation job ID"}</p>
               )}
             </div>
-            <button type="button" onClick={() => void submit()} disabled={!jobId.trim() || recover.isPending} className={primaryBtn}>
+            <button type="button" onClick={() => void submit()} disabled={!jobId.trim() || recover.isPending || !canMutate} title={!canMutate ? "You don't have permission to recover artifacts" : undefined} className={primaryBtn}>
               {recover.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               Recover Artifact
             </button>

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { useCompositionJobs, useCompositionSummary, useCreateCompositionJob } from "@/hooks/use-audio-composition";
+import { useCanMutate } from "@/hooks/use-permissions";
 import { getCompositionJobOutput } from "@/api/audio-composition";
 import { useMusicTracks } from "@/hooks/use-music-catalogue";
 import type { CompositionJob as ApiCompositionJob } from "@/types/audio-composition";
@@ -236,6 +237,7 @@ export default function CompositionJobsPage() {
   const jobsQuery = useCompositionJobs({ size: 100, sort: "createdAt,desc" });
   const summaryQuery = useCompositionSummary();
   const createJob = useCreateCompositionJob();
+  const canMutate = useCanMutate();
   const tracksQuery = useMusicTracks();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All Statuses");
@@ -477,7 +479,7 @@ export default function CompositionJobsPage() {
               <h1 className={`mt-3 text-[34px] font-normal leading-[1.08] tracking-[-0.02em] sm:text-[42px] ${serif}`}>Composition jobs</h1>
               <p className="mt-4 max-w-[52ch] text-[15px] leading-relaxed text-[var(--mute)]">{sentence} Speech and music, blended and tracked from queue to download.</p>
             </div>
-            <button type="button" onClick={() => router.push("/audio-composition/create")} className={`group inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 pl-5 pr-6 text-[14px] font-medium text-white shadow-[0_10px_24px_-10px_rgba(79,70,229,0.8)] transition duration-300 hover:-translate-y-px hover:shadow-[0_14px_28px_-10px_rgba(79,70,229,0.9)] active:translate-y-0 active:scale-[0.98] ${focus}`}>
+            <button type="button" onClick={() => router.push("/audio-composition/create")} disabled={!canMutate} title={!canMutate ? "You don't have permission to create compositions" : undefined} className={`group inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 pl-5 pr-6 text-[14px] font-medium text-white shadow-[0_10px_24px_-10px_rgba(79,70,229,0.8)] transition duration-300 hover:-translate-y-px hover:shadow-[0_14px_28px_-10px_rgba(79,70,229,0.9)] active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 ${focus}`}>
               <span className="grid h-6 w-6 place-items-center rounded-full bg-white/20 text-white transition-transform duration-500 group-hover:rotate-180"><Plus className="h-3.5 w-3.5" /></span>
               Create composition
             </button>
@@ -666,7 +668,7 @@ export default function CompositionJobsPage() {
         const j = jobs.find((x) => x.id === menu.id);
         const items: { label: string; icon: LucideIcon; danger?: boolean; run: () => void }[] = [
           { label: "View details", icon: FileText, run: () => j && router.push(`/audio-composition/jobs/${j.id}`) },
-          { label: "Regenerate", icon: RotateCcw, run: () => void regenerate(menu.id) },
+          ...(canMutate ? [{ label: "Regenerate", icon: RotateCcw, run: () => void regenerate(menu.id) }] : []),
         ];
         return (
           <div className="cj fixed inset-0 z-[60] !bg-transparent" onMouseDown={() => setMenu(null)}>

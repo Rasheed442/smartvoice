@@ -130,8 +130,27 @@ export default function LoginPage() {
         document.cookie = `smartvoice_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax`;
       }
 
-      if (dataObj?.user && typeof window !== "undefined") {
-        localStorage.setItem("smartvoice_user", JSON.stringify(dataObj.user));
+      // The login response has no `user` object — build one from the
+      // token's authorities claim plus the profile fields on `data`.
+      let role: string | undefined;
+      if (token) {
+        try {
+          const payload = token.split(".")[1];
+          const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as { authorities?: string[] };
+          role = claims.authorities?.find((a) => a.startsWith("ROLE_"))?.replace("ROLE_", "");
+        } catch {
+          /* non-JWT or malformed token — role stays undefined */
+        }
+      }
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("smartvoice_user", JSON.stringify({
+          id: dataObj?.adminUserId,
+          email: dataObj?.email,
+          name: dataObj?.displayName,
+          displayName: dataObj?.displayName,
+          role,
+        }));
       }
 
       if (typeof window !== "undefined") {
