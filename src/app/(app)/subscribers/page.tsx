@@ -47,6 +47,7 @@ import {
   useUpdateSubscriberProfile,
   useVerifyOtp,
 } from "@/hooks/use-subscribers";
+import { MusicLoader } from "@/components/MusicLoader";
 import { useToast } from "@/components/toast";
 import type {
   OtpChallengeData,
@@ -2144,7 +2145,7 @@ export default function SubscribersPage() {
                 {subscribersLoading ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-xs text-slate-400">
-                      <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+                      <MusicLoader label="" />
                       <p className="mt-2">Loading subscribers directory…</p>
                     </td>
                   </tr>

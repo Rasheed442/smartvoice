@@ -18,6 +18,7 @@ import {
   Play, Plus, RefreshCw, RotateCcw, Search, X, XCircle, type LucideIcon,
 } from "lucide-react";
 
+import { MusicLoader } from "@/components/MusicLoader";
 import { useCompositionJobs, useCompositionSummary, useCreateCompositionJob } from "@/hooks/use-audio-composition";
 import { useCanMutate } from "@/hooks/use-permissions";
 import { getCompositionJobOutput } from "@/api/audio-composition";
@@ -439,7 +440,7 @@ export default function CompositionJobsPage() {
     return (
       <div className="cj relative grid min-h-full place-items-center px-4 py-32">
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+        <MusicLoader label="Loading jobs" />
       </div>
     );
   }

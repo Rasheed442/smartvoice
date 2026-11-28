@@ -21,6 +21,7 @@ import {
 import { useCompositionJob, useCompositionJobOutput, useCreateCompositionJob } from "@/hooks/use-audio-composition";
 import { recoverSourceArtifact } from "@/api/audio-composition";
 import { useMusicTrack } from "@/hooks/use-music-catalogue";
+import { MusicLoader } from "@/components/MusicLoader";
 import { useCanMutate } from "@/hooks/use-permissions";
 import type { CompositionJob, RecoveredArtifact } from "@/types/audio-composition";
 
@@ -494,7 +495,7 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
   if (jobLoading) {
     return (
       <div className="cd flex min-h-[600px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+        <MusicLoader label="Loading composition" />
       </div>
     );
   }

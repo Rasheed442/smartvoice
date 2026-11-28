@@ -1,5 +1,6 @@
 "use client";
 
+import { MusicLoader } from "@/components/MusicLoader";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -781,9 +782,9 @@ export function UploadTrackPage({
       {submitting && (
         <div className="fixed inset-0 z-[90] grid place-items-center bg-[#0B0F1E]/60 p-4 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-label="Creating track">
           <div className="ut-pop w-[min(420px,100%)] rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-white/10 dark:bg-[#0A0F1E]">
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
-              <Loader2 className="h-7 w-7 animate-spin" />
-            </span>
+            <div className="mx-auto w-fit">
+              <MusicLoader label="" />
+            </div>
             <h3 className="mt-4 text-[16px] font-semibold tracking-tight">Creating your track</h3>
             <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-400" aria-live="polite">{SUBMIT_STAGES[stage]}</p>
             {file && <p className="mt-3 truncate font-mono text-[11px] text-slate-400" title={file.name}>{file.name}</p>}

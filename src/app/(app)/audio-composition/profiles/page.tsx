@@ -14,10 +14,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity, AlertCircle, AlertTriangle, AudioLines, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  FileAudio, Gauge, GitBranch, Headphones, Info, Layers, ListChecks, Lock, Loader2, MoreHorizontal, Music2, Pencil, Play,
+  FileAudio, Gauge, GitBranch, Headphones, Info, Layers, ListChecks, Lock, MoreHorizontal, Music2, Pencil, Play,
   Plus, Radio, RefreshCw, Search, Settings2, Signal, Timer, TrendingDown, Volume2, X, type LucideIcon,
 } from "lucide-react";
 
+import { MusicLoader } from "@/components/MusicLoader";
 import { useCompositionProfiles } from "@/hooks/use-audio-composition";
 import type { CompositionProfile } from "@/types/audio-composition";
 
@@ -264,7 +265,7 @@ export default function CompositionProfilesPage() {
   if (isLoading) {
     return (
       <div className="cp flex min-h-[600px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+        <MusicLoader label="Loading profiles" />
       </div>
     );
   }

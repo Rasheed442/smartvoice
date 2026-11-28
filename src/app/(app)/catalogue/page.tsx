@@ -27,6 +27,7 @@ import {
   useTenantAvailableProducts,
   useTenantOperatorAssignedProducts,
 } from "@/hooks/use-products";
+import { MusicLoader } from "@/components/MusicLoader";
 import { useToast } from "@/components/toast";
 import type { Product, TenantOperatorProduct } from "@/types/product";
 
@@ -1215,7 +1216,7 @@ export default function ProductCataloguePage() {
         {/* Grid */}
         {productsLoading ? (
           <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl bg-white text-slate-400 dark:bg-[#060A17]/90">
-            <Loader2 className="h-7 w-7 animate-spin text-violet-500" />
+            <MusicLoader label="" />
             <p className="text-xs">Loading product catalogue…</p>
           </div>
         ) : productsError ? (

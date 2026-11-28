@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { Loader2 } from "lucide-react";
 
+import { MusicLoader } from "@/components/MusicLoader";
 import JobDetailsClient from "./job-details-client";
 
 export default async function JobDetailsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +9,7 @@ export default async function JobDetailsPage({ params }: { params: Promise<{ id:
     <Suspense
       fallback={
         <div className="flex min-h-[600px] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+          <MusicLoader label="Loading composition" />
         </div>
       }
     >

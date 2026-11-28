@@ -49,6 +49,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { MusicLoader } from "@/components/MusicLoader";
 import { useToast } from "@/components/toast";
 import { NewTrackInput, UploadTrackPage } from "@/components/UploadTrackPage";
 import {
@@ -1543,7 +1544,7 @@ export default function MusicCataloguePage() {
   if (stylesQuery.isLoading || tracksQuery.isLoading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-violet-500" />
+        <MusicLoader label="Loading catalogue" />
       </div>
     );
   }

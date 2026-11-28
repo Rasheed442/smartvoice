@@ -53,6 +53,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { MusicLoader } from "@/components/MusicLoader";
 import { useToast } from "@/components/toast";
 import { useCompositionSummary } from "@/hooks/use-audio-composition";
 
@@ -721,7 +722,7 @@ export function CompositionOverviewPage() {
     return (
       <Shell>
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+          <MusicLoader label="Loading overview" />
         </div>
       </Shell>
     );
