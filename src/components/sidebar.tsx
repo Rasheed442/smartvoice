@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { Icon, type IconName } from "./Icon";
 import { useTenants } from "@/hooks/use-tenants";
 import { useOperators } from "@/hooks/use-operators";
@@ -13,6 +14,7 @@ type NavItem = {
   icon: IconName;
   badge?: string;
   soon?: boolean;
+  children?: NavItem[];
 };
 
 const SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -48,6 +50,22 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
+    title: "Audio Composition",
+    items: [
+      {
+        label: "Overview",
+        href: "/audio-composition",
+        icon: "layout",
+        children: [
+          { label: "Overview", href: "/audio-composition", icon: "layout" },
+          { label: "Composition Jobs", href: "/audio-composition/jobs", icon: "play" },
+          { label: "Source Artifact Recovery", href: "/audio-composition/recovery", icon: "refresh" },
+          { label: "Composition Profiles", href: "/audio-composition/profiles", icon: "user" },
+        ],
+      },
+    ],
+  },
+  {
     title: "Monitoring",
     items: [
       { label: "Audit Logs",  href: "/audit-logs", icon: "audit"  },
@@ -60,6 +78,162 @@ function formatBadgeCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
   return String(n);
+}
+
+function NavItemRow({ item, pathname, onClose, getBadge }: { item: NavItem; pathname: string; onClose: () => void; getBadge: (item: NavItem) => string | undefined }) {
+  const hasChildren = item.children && item.children.length > 0;
+  const childActive = hasChildren && item.children!.some(c => pathname === c.href || pathname.startsWith(c.href + "/"));
+  const active = !item.soon && (pathname === item.href || pathname.startsWith(item.href + "/") || childActive);
+  const [open, setOpen] = useState(hasChildren && childActive);
+  const badge = getBadge(item);
+
+  if (item.soon) {
+    return (
+      <li>
+        <span
+          className="flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-3 text-[13px] text-slate-600 cursor-not-allowed select-none"
+          title="Coming soon"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.02] ring-1 ring-inset ring-white/[0.04]">
+            <Icon name={item.icon} className="h-[16px] w-[16px]" />
+          </span>
+          <span className="flex-1 truncate">{item.label}</span>
+          <span className="rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-700 bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]">
+            Soon
+          </span>
+        </span>
+      </li>
+    );
+  }
+
+  const rowContent = (
+    <>
+      {/* Active indicator bar */}
+      <span
+        aria-hidden="true"
+        className={
+          "absolute -left-3 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-gradient-to-b from-indigo-300 to-indigo-500 shadow-[0_0_12px_rgba(129,140,248,0.9)] transition-all duration-300 " +
+          (active ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0")
+        }
+      />
+      <span
+        className={
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset transition-all duration-300 " +
+          (active
+            ? "bg-indigo-500/25 text-indigo-100 ring-indigo-300/25 shadow-[0_0_18px_-2px_rgba(129,140,248,0.6)]"
+            : "bg-white/[0.03] text-slate-500 ring-white/[0.06] group-hover:bg-white/[0.07] group-hover:text-slate-200 group-hover:ring-white/10")
+        }
+      >
+        <Icon name={item.icon} className="h-[17px] w-[17px]" />
+      </span>
+
+      <span className="flex-1 truncate text-left">{item.label}</span>
+
+      {hasChildren && (
+        <Icon
+          name="chevron-down"
+          className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-out ${open ? "rotate-180" : ""}`}
+        />
+      )}
+
+      {badge && (
+        <span
+          className={
+            "rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-none ring-1 ring-inset transition-colors duration-300 " +
+            (active
+              ? "bg-indigo-400/15 text-indigo-200 ring-indigo-300/20"
+              : "bg-white/[0.04] text-slate-500 ring-white/[0.06] group-hover:text-slate-300")
+          }
+        >
+          {badge}
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <li className="relative">
+      {hasChildren ? (
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          className={
+            "group relative flex w-full items-center gap-3 rounded-xl py-1.5 pr-3 text-[14px] outline-none transition-all duration-300 " +
+            "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
+            (active
+              ? "bg-gradient-to-r from-indigo-500/[0.20] via-indigo-500/[0.07] to-transparent font-medium text-white ring-1 ring-inset ring-white/[0.07]"
+              : "text-slate-400 hover:bg-white/[0.035] hover:text-slate-100")
+          }
+          style={{
+            transform: open ? "scale(1.01)" : "scale(1)",
+          }}
+        >
+          {rowContent}
+        </button>
+      ) : (
+        <Link
+          href={item.href}
+          onClick={onClose}
+          aria-current={active ? "page" : undefined}
+          className={
+            "group relative flex items-center gap-3 rounded-xl py-1.5 pr-3 text-[14px] outline-none transition-all duration-300 " +
+            "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
+            (active
+              ? "bg-gradient-to-r from-indigo-500/[0.20] via-indigo-500/[0.07] to-transparent font-medium text-white ring-1 ring-inset ring-white/[0.07]"
+              : "text-slate-400 hover:bg-white/[0.035] hover:text-slate-100")
+          }
+        >
+          {rowContent}
+        </Link>
+      )}
+
+      {hasChildren && (
+        <ul
+          className={`mt-1 space-y-0.5 pl-4 overflow-hidden transition-all duration-300 ease-out ${
+            open ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
+          }`}
+        >
+          {item.children!.map((child, idx) => (
+            <li
+              key={child.href}
+              className="relative"
+              style={{
+                transitionDelay: open ? `${idx * 30}ms` : "0ms",
+                opacity: open ? 1 : 0,
+                transform: open ? "translateX(0)" : "translateX(-8px)",
+                transition: "opacity 200ms ease-out, transform 200ms ease-out",
+              }}
+            >
+              <Link
+                href={child.href}
+                onClick={onClose}
+                aria-current={pathname === child.href || pathname.startsWith(child.href + "/") ? "page" : undefined}
+                className={
+                  "group relative flex items-center gap-3 rounded-xl py-1.5 pr-3 text-[13px] outline-none transition-all duration-300 " +
+                  "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
+                  (pathname === child.href || pathname.startsWith(child.href + "/")
+                    ? "bg-gradient-to-r from-indigo-500/[0.20] via-indigo-500/[0.07] to-transparent font-medium text-white ring-1 ring-inset ring-white/[0.07]"
+                    : "text-slate-400 hover:bg-white/[0.035] hover:text-slate-100")
+                }
+              >
+                <span
+                  className={
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset transition-all duration-300 " +
+                    (pathname === child.href || pathname.startsWith(child.href + "/")
+                      ? "bg-indigo-500/25 text-indigo-100 ring-indigo-300/25 shadow-[0_0_18px_-2px_rgba(129,140,248,0.6)]"
+                      : "bg-white/[0.03] text-slate-500 ring-white/[0.06] group-hover:bg-white/[0.07] group-hover:text-slate-200 group-hover:ring-white/10")
+                  }
+                >
+                  <Icon name={child.icon} className="h-[15px] w-[15px]" />
+                </span>
+                <span className="flex-1 truncate">{child.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
 }
 
 export function Sidebar({
@@ -78,9 +252,6 @@ export function Sidebar({
   const operatorBadge = operators !== undefined ? String(operators.length) : undefined;
   const subscriberBadge =
     tenants !== undefined && !subscribersLoading ? formatBadgeCount(subscriberTotal) : undefined;
-
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(href + "/");
 
   const getBadge = (item: NavItem): string | undefined => {
     if (item.href === "/tenants")     return tenantBadge;
@@ -164,80 +335,9 @@ export function Sidebar({
               </div>
 
               <ul className="space-y-0.5">
-                {section.items.map((item) => {
-                  const active = !item.soon && isActive(item.href);
-                  const badge  = getBadge(item);
-
-                  if (item.soon) {
-                    return (
-                      <li key={item.href}>
-                        <span
-                          className="flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-3 text-[13px] text-slate-600 cursor-not-allowed select-none"
-                          title="Coming soon"
-                        >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.02] ring-1 ring-inset ring-white/[0.04]">
-                            <Icon name={item.icon} className="h-[16px] w-[16px]" />
-                          </span>
-                          <span className="flex-1 truncate">{item.label}</span>
-                          <span className="rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-700 bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]">
-                            Soon
-                          </span>
-                        </span>
-                      </li>
-                    );
-                  }
-
-                  return (
-                    <li key={item.href} className="relative">
-                      {/* Active indicator bar */}
-                      <span
-                        aria-hidden="true"
-                        className={
-                          "absolute -left-3 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-gradient-to-b from-indigo-300 to-indigo-500 shadow-[0_0_12px_rgba(129,140,248,0.9)] transition-all duration-300 " +
-                          (active ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0")
-                        }
-                      />
-                      <Link
-                        href={item.href}
-                        onClick={onClose}
-                        aria-current={active ? "page" : undefined}
-                        className={
-                          "group relative flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-3 text-[14px] outline-none transition-all duration-300 " +
-                          "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
-                          (active
-                            ? "bg-gradient-to-r from-indigo-500/[0.20] via-indigo-500/[0.07] to-transparent font-medium text-white ring-1 ring-inset ring-white/[0.07]"
-                            : "text-slate-400 hover:bg-white/[0.035] hover:text-slate-100")
-                        }
-                      >
-                        <span
-                          className={
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset transition-all duration-300 " +
-                            (active
-                              ? "bg-indigo-500/25 text-indigo-100 ring-indigo-300/25 shadow-[0_0_18px_-2px_rgba(129,140,248,0.6)]"
-                              : "bg-white/[0.03] text-slate-500 ring-white/[0.06] group-hover:bg-white/[0.07] group-hover:text-slate-200 group-hover:ring-white/10")
-                          }
-                        >
-                          <Icon name={item.icon} className="h-[17px] w-[17px]" />
-                        </span>
-
-                        <span className="flex-1 truncate">{item.label}</span>
-
-                        {badge && (
-                          <span
-                            className={
-                              "rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-none ring-1 ring-inset transition-colors duration-300 " +
-                              (active
-                                ? "bg-indigo-400/15 text-indigo-200 ring-indigo-300/20"
-                                : "bg-white/[0.04] text-slate-500 ring-white/[0.06] group-hover:text-slate-300")
-                            }
-                          >
-                            {badge}
-                          </span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
+                {section.items.map((item) => (
+                  <NavItemRow key={item.href} item={item} pathname={pathname} onClose={onClose} getBadge={getBadge} />
+                ))}
               </ul>
             </div>
           ))}
@@ -249,35 +349,12 @@ export function Sidebar({
 
           {/* Settings link */}
           <div className="px-3 py-2">
-            {(() => {
-              const active = isActive("/settings");
-              return (
-                <Link
-                  href="/settings"
-                  onClick={onClose}
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    "group relative flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-3 text-[14px] outline-none transition-all duration-300 " +
-                    "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +
-                    (active
-                      ? "bg-gradient-to-r from-indigo-500/[0.20] via-indigo-500/[0.07] to-transparent font-medium text-white ring-1 ring-inset ring-white/[0.07]"
-                      : "text-slate-400 hover:bg-white/[0.035] hover:text-slate-100")
-                  }
-                >
-                  <span
-                    className={
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset transition-all duration-300 " +
-                      (active
-                        ? "bg-indigo-500/25 text-indigo-100 ring-indigo-300/25 shadow-[0_0_18px_-2px_rgba(129,140,248,0.6)]"
-                        : "bg-white/[0.03] text-slate-500 ring-white/[0.06] group-hover:bg-white/[0.07] group-hover:text-slate-200 group-hover:ring-white/10")
-                    }
-                  >
-                    <Icon name="settings" className="h-[17px] w-[17px]" />
-                  </span>
-                  <span className="flex-1 truncate">Settings</span>
-                </Link>
-              );
-            })()}
+            <NavItemRow
+              item={{ label: "Settings", href: "/settings", icon: "settings" }}
+              pathname={pathname}
+              onClose={onClose}
+              getBadge={() => undefined}
+            />
           </div>
 
           {/* Workspace card */}

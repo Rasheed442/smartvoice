@@ -135,7 +135,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
                     setIsOpen(false);
                     router.push("/login")
                   }}
-                  className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-500 px-4 text-sm font-medium text-white transition-colors hover:bg-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="mt-6 inline-flex cursor-pointer h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-500 px-4 text-sm font-medium text-white transition-colors hover:bg-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Sign in
                 </button>
