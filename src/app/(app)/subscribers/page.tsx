@@ -4,21 +4,32 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
+  Ban,
   Building2,
+  Calendar,
   Check,
   ChevronDown,
+  Copy,
   Download,
   Eye,
+  Globe,
   History,
   KeyRound,
   Loader2,
+  Mail,
+  MessageSquare,
+  Mic,
+  Pencil,
   Phone,
   PhoneCall,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  Star,
   Trash2,
   UserPlus,
   Users,
@@ -63,7 +74,7 @@ import type {
 const PAGE_SIZE = 8;
 const mono = "font-mono";
 const card =
-  "rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-18px_rgba(99,102,241,0.12)] " +
+  "rounded-xl border border-slate-200/100 bg-white " +
   "dark:border-white/[0.08] dark:bg-[#060A17]/90 dark:backdrop-blur-sm dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-white/[0.03]";
 
 const control =
@@ -1065,7 +1076,94 @@ function CaptureConsentModal({ tenantId, subscriberId, onClose }: CaptureConsent
   );
 }
 
-/* ────────────────────────────── Subscriber Management Drawer / Modal ────────────────────────────── */
+/* ────────────────────────────── Subscriber Management Modal: helpers ────────────────────────────── */
+
+type TabKey = "overview" | "lines" | "consents" | "history";
+
+const SD_CSS = `
+@keyframes sd-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.sd-rise{animation:sd-rise .45s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes sd-ping{75%,100%{transform:scale(2.2);opacity:0}}
+.sd-ping{animation:sd-ping 1.9s cubic-bezier(0,0,.2,1) infinite}
+@media (prefers-reduced-motion: reduce){.sd-rise,.sd-ping{animation:none}}
+`;
+
+const sdPanel =
+  "rounded-md border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-white/[0.07] dark:bg-white/[0.025]";
+const sdGhost =
+  "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]";
+const sdFocus = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40";
+
+const TONE = {
+  indigo: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300",
+  teal: "bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-300",
+  amber: "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300",
+  rose: "bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300",
+  slate: "bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300",
+} as const;
+const DOT = { indigo: "bg-indigo-500", teal: "bg-teal-500", amber: "bg-amber-500", rose: "bg-rose-500", slate: "bg-slate-400" } as const;
+type Tone = keyof typeof TONE;
+
+const toneOfStatus = (s: string): Tone => {
+  const u = (s || "").toUpperCase();
+  return u === "ACTIVE" ? "teal" : u === "SUSPENDED" ? "amber" : u === "INACTIVE" || u === "DEACTIVATED" ? "rose" : "slate";
+};
+
+const initialsOf = (f?: string, l?: string) => `${(f || "")[0] ?? ""}${(l || "")[0] ?? ""}`.toUpperCase() || "?";
+const titleCase = (s: string) => (s || "").toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+function timeAgo(iso?: string | null) {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const s = Math.round((t - Date.now()) / 1000), a = Math.abs(s);
+  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  if (a < 60) return rtf.format(s, "second");
+  if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
+  if (a < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  if (a < 2592000) return rtf.format(Math.round(s / 86400), "day");
+  return rtf.format(Math.round(s / 2592000), "month");
+}
+
+function Chip({ children, tone = "slate" }: { children: ReactNode; tone?: Tone }) {
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-medium ${TONE[tone]}`}>{children}</span>;
+}
+
+function SectionHead({ title, desc, action }: { title: string; desc?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h4 className="text-[15px] font-light text-slate-900 dark:text-slate-100">{title}</h4>
+        {desc && <p className="mt-0.5 text-xs leading-relaxed text-slate-400 dark:text-slate-400">{desc}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon, title, desc }: { icon: typeof Users; title: string; desc: string }) {
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-dashed border-slate-200 px-6 py-12 text-center dark:border-white/[0.08]">
+      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/10 dark:text-indigo-300"><Icon className="h-5 w-5" /></span>
+      <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-200">{title}</p>
+      <p className="mt-1 max-w-[34ch] text-xs leading-relaxed text-slate-500 dark:text-slate-400">{desc}</p>
+    </div>
+  );
+}
+
+function InfoRow({ icon: Icon, label, children }: { icon: typeof Users; label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-white/[0.05] dark:text-slate-400"><Icon className="h-4 w-4" /></span>
+      <div className="min-w-0">
+        <p className="text-[11px] text-slate-400 dark:text-slate-500">{label}</p>
+        <div className="mt-0.5 break-words text-[13px] font-medium text-slate-800 dark:text-slate-100">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────── Subscriber Management Modal ────────────────────────────── */
 
 interface SubscriberDetailDrawerProps {
   subscriber: SubscriberItem;
@@ -1073,8 +1171,6 @@ interface SubscriberDetailDrawerProps {
   operators: TenantOperator[];
   onClose: () => void;
 }
-
-type TabKey = "overview" | "lines" | "consents" | "history";
 
 function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: SubscriberDetailDrawerProps) {
   const { toast } = useToast();
@@ -1101,6 +1197,7 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
   const [otpChallenge, setOtpChallenge] = useState<OtpChallengeData | null>(null);
   const [showAddMsisdn, setShowAddMsisdn] = useState(false);
   const [showCaptureConsent, setShowCaptureConsent] = useState(false);
+  const [confirmLineId, setConfirmLineId] = useState<string | null>(null);
 
   // Editable forms
   const [editingDetails, setEditingDetails] = useState(false);
@@ -1121,613 +1218,475 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
     if (savedChannel) setPreferredChannel(savedChannel);
   }, [savedChannel]);
 
+  const profileDirty = preferredLanguage !== (savedLanguage || "en") || preferredChannel !== (savedChannel || "WHATSAPP");
+
   const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await updateDetailsMutation.mutateAsync({
         tenantId,
         subscriberId: subscriber.id,
-        payload: {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: email.trim(),
-        },
+        payload: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() },
       });
-      toast({
-        variant: "success",
-        title: "Details Updated",
-        description: "Subscriber identity details have been saved.",
-      });
+      toast({ variant: "success", title: "Details Updated", description: "Subscriber identity details have been saved." });
       setEditingDetails(false);
     } catch (err: unknown) {
-      toast({
-        variant: "error",
-        title: "Update Failed",
-        description: err instanceof Error ? err.message : "Failed to update subscriber details.",
-      });
+      toast({ variant: "error", title: "Update Failed", description: err instanceof Error ? err.message : "Failed to update subscriber details." });
     }
   };
 
   const handleSaveProfile = async () => {
     try {
-      await updateProfileMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        payload: {
-          preferredLanguage,
-          preferredChannel,
-        },
-      });
-      toast({
-        variant: "success",
-        title: "Profile Saved",
-        description: "Communication channels and language preferences saved.",
-      });
+      await updateProfileMutation.mutateAsync({ tenantId, subscriberId: subscriber.id, payload: { preferredLanguage, preferredChannel } });
+      toast({ variant: "success", title: "Profile Saved", description: "Communication channels and language preferences saved." });
     } catch (err: unknown) {
-      toast({
-        variant: "error",
-        title: "Profile Update Failed",
-        description: err instanceof Error ? err.message : "Failed to update profile.",
-      });
+      toast({ variant: "error", title: "Profile Update Failed", description: err instanceof Error ? err.message : "Failed to update profile." });
     }
   };
 
   const handleStatusConfirm = async (reason: string) => {
+    const base = { tenantId, subscriberId: subscriber.id, payload: { reason } };
+    const name = `${subscriber.firstName} ${subscriber.lastName}`;
     if (statusAction === "suspend") {
-      await suspendMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        payload: { reason },
-      });
-      toast({
-        variant: "warning",
-        title: "Subscriber Suspended",
-        description: `${subscriber.firstName} ${subscriber.lastName} is now suspended.`,
-      });
+      await suspendMutation.mutateAsync(base);
+      toast({ variant: "warning", title: "Subscriber Suspended", description: `${name} is now suspended.` });
     } else if (statusAction === "reactivate") {
-      await reactivateMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        payload: { reason },
-      });
-      toast({
-        variant: "success",
-        title: "Subscriber Reactivated",
-        description: `${subscriber.firstName} ${subscriber.lastName} has been reactivated.`,
-      });
+      await reactivateMutation.mutateAsync(base);
+      toast({ variant: "success", title: "Subscriber Reactivated", description: `${name} has been reactivated.` });
     } else if (statusAction === "deactivate") {
-      await deactivateMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        payload: { reason },
-      });
-      toast({
-        variant: "error",
-        title: "Subscriber Deactivated",
-        description: `${subscriber.firstName} ${subscriber.lastName} has been deactivated.`,
-      });
+      await deactivateMutation.mutateAsync(base);
+      toast({ variant: "error", title: "Subscriber Deactivated", description: `${name} has been deactivated.` });
     }
   };
 
   const handleRequestOtp = async (msisdnItem: SubscriberMSISDN) => {
     try {
-      const challenge = await requestOtpMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        payload: { msisdnId: msisdnItem.id },
-      });
+      const challenge = await requestOtpMutation.mutateAsync({ tenantId, subscriberId: subscriber.id, payload: { msisdnId: msisdnItem.id } });
       setOtpChallenge(challenge);
-      toast({
-        variant: "info",
-        title: "OTP Dispatched",
-        description: `Verification challenge created for ${msisdnItem.msisdn}.`,
-      });
+      toast({ variant: "info", title: "OTP Dispatched", description: `Verification challenge created for ${msisdnItem.msisdn}.` });
     } catch (err: unknown) {
-      toast({
-        variant: "error",
-        title: "OTP Request Failed",
-        description: err instanceof Error ? err.message : "Could not request OTP.",
-      });
+      toast({ variant: "error", title: "OTP Request Failed", description: err instanceof Error ? err.message : "Could not request OTP." });
     }
   };
 
   const handleChangePrimary = async (msisdnId: string) => {
     try {
-      await changePrimaryMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        msisdnId,
-      });
-      toast({
-        variant: "success",
-        title: "Primary Line Updated",
-        description: "The line has been designated as the primary MSISDN.",
-      });
+      await changePrimaryMutation.mutateAsync({ tenantId, subscriberId: subscriber.id, msisdnId });
+      toast({ variant: "success", title: "Primary Line Updated", description: "The line has been designated as the primary MSISDN." });
     } catch (err: unknown) {
-      toast({
-        variant: "error",
-        title: "Action Failed",
-        description: err instanceof Error ? err.message : "Could not update primary line.",
-      });
+      toast({ variant: "error", title: "Action Failed", description: err instanceof Error ? err.message : "Could not update primary line." });
     }
   };
 
+  // Confirmation now happens inline on the row instead of a native confirm() dialog.
   const handleDeactivateMsisdn = async (msisdnId: string, number: string) => {
-    if (!confirm(`Are you sure you want to deactivate line ${number}?`)) return;
     try {
-      await deactivateMsisdnMutation.mutateAsync({
-        tenantId,
-        subscriberId: subscriber.id,
-        msisdnId,
-      });
-      toast({
-        variant: "warning",
-        title: "MSISDN Deactivated",
-        description: `Line ${number} has been deactivated.`,
-      });
+      await deactivateMsisdnMutation.mutateAsync({ tenantId, subscriberId: subscriber.id, msisdnId });
+      toast({ variant: "warning", title: "MSISDN Deactivated", description: `Line ${number} has been deactivated.` });
+      setConfirmLineId(null);
     } catch (err: unknown) {
-      toast({
-        variant: "error",
-        title: "Action Failed",
-        description: err instanceof Error ? err.message : "Could not deactivate MSISDN.",
-      });
+      toast({ variant: "error", title: "Action Failed", description: err instanceof Error ? err.message : "Could not deactivate MSISDN." });
     }
   };
 
-  const tabs: { id: TabKey; label: string; icon: typeof Users }[] = [
-    { id: "overview", label: "Profile & Identity", icon: Users },
-    { id: "lines", label: `MSISDN Lines (${msisdns.length})`, icon: PhoneCall },
-    { id: "consents", label: `Consents (${consents.length})`, icon: ShieldCheck },
-    { id: "history", label: "Status History", icon: History },
+  const copyRef = async () => {
+    try {
+      await navigator.clipboard.writeText(subscriber.subscriberReference);
+      toast({ variant: "info", title: "Reference copied", description: subscriber.subscriberReference });
+    } catch {
+      toast({ variant: "error", title: "Couldn't copy", description: "Clipboard access was blocked." });
+    }
+  };
+
+  const verified = msisdns.filter((m: SubscriberMSISDN) => m.verificationStatus === "VERIFIED").length;
+  const granted = consents.filter((c: SubscriberConsent) => c.consentStatus === "GRANTED").length;
+  const statusTone = toneOfStatus(subscriber.status);
+  const isActive = subscriber.status === "ACTIVE";
+
+  const tabs: { id: TabKey; label: string; count?: number; icon: typeof Users; title: string; desc: string }[] = [
+    { id: "overview", label: "Profile & Identity", icon: Users, title: "Profile & identity", desc: "Who this subscriber is and how they like to be reached." },
+    { id: "lines", label: "MSISDN Lines", count: msisdns.length, icon: PhoneCall, title: "MSISDN lines", desc: "Telephone lines, the primary routing line, and OTP verification." },
+    { id: "consents", label: "Consents", count: consents.length, icon: ShieldCheck, title: "Consent audit trail (BR-002)", desc: "Explicit consent records for voice recording and AI synthesis." },
+    { id: "history", label: "Status History", icon: History, title: "Status history", desc: "Every operational state change, with the reason behind it." },
   ];
+  const current = tabs.find((t) => t.id === tab) ?? tabs[0];
+
+  const statusButtons = (
+    <>
+      {isActive ? (
+        <button type="button" onClick={() => setStatusAction("suspend")} className={`inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 ${sdFocus} dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300 dark:hover:bg-amber-950/40`}>
+          <Ban className="h-3.5 w-3.5" />Suspend line
+        </button>
+      ) : (
+        <button type="button" onClick={() => setStatusAction("reactivate")} className={`inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 text-xs font-medium text-teal-700 transition-colors hover:bg-teal-100 ${sdFocus} dark:border-teal-900/40 dark:bg-teal-950/20 dark:text-teal-300 dark:hover:bg-teal-950/40`}>
+          <RotateCcw className="h-3.5 w-3.5" />Reactivate line
+        </button>
+      )}
+      <button type="button" onClick={() => setStatusAction("deactivate")} className={`inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-transparent px-3 text-xs font-medium text-rose-600 transition-colors hover:border-rose-200 hover:bg-rose-50 ${sdFocus} dark:text-rose-400 dark:hover:border-rose-900/40 dark:hover:bg-rose-950/30`}>
+        <UserX className="h-3.5 w-3.5" />Deactivate
+      </button>
+    </>
+  );
 
   return (
     <ModalShell
       labelledBy="subscriber-drawer-title"
-      size="max-w-4xl"
+      size="max-w-5xl"
       padded={false}
-      className="flex h-[90vh] flex-col overflow-hidden"
+      className="flex h-[88vh] flex-col overflow-hidden"
       onClose={onClose}
     >
-      {/* Drawer Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4 dark:border-white/[0.06]">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
-            <Smartphone className="h-5 w-5" />
-          </span>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 id="subscriber-drawer-title" className="text-base font-light text-slate-900 dark:text-white">
+      <style>{SD_CSS}</style>
+
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* ───────── Left rail ───────── */}
+        <aside className="relative flex shrink-0 flex-col border-b border-slate-100 bg-slate-50/70 md:w-[272px] md:border-b-0 md:border-r dark:border-white/[0.06] dark:bg-white/[0.02]">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.16),transparent_70%)]" />
+
+          <div className="relative flex items-center gap-3.5 px-5 pb-4 pt-5 md:flex-col md:items-start md:gap-4 md:px-6 md:pt-7">
+            <div className="relative shrink-0">
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-light tracking-wide text-white shadow-[0_14px_28px_-10px_rgba(99,102,241,0.7)] md:h-16 md:w-16 md:text-xl">
+                {initialsOf(subscriber.firstName, subscriber.lastName)}
+              </span>
+              <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-white dark:bg-[#060A17]">
+                <span className="relative flex h-2.5 w-2.5">
+                  {isActive && <span className={`sd-ping absolute inset-0 rounded-full ${DOT[statusTone]} opacity-60`} />}
+                  <span className={`relative h-2.5 w-2.5 rounded-full ${DOT[statusTone]}`} />
+                </span>
+              </span>
+            </div>
+
+            <div className="min-w-0 flex-1 md:w-full">
+              <h3 id="subscriber-drawer-title" className="truncate text-[17px] font-light leading-tight tracking-tight text-slate-900 dark:text-white">
                 {subscriber.firstName} {subscriber.lastName}
               </h3>
-              <StatusPill status={subscriber.status} />
+              <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{subscriber.email}</p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <StatusPill status={subscriber.status} />
+                <OnboardingPill status={subscriber.onboardingStatus} />
+              </div>
+              <button type="button" onClick={copyRef} title="Copy reference" className={`group mt-3 hidden max-w-full items-center gap-1.5 rounded-lg bg-white px-2 py-1 text-[11px] text-slate-500 ring-1 ring-inset ring-slate-200/80 transition-colors hover:text-slate-800 md:inline-flex ${sdFocus} dark:bg-white/[0.04] dark:text-slate-400 dark:ring-white/[0.08] dark:hover:text-slate-200`}>
+                <span className={`truncate ${mono}`}>{subscriber.subscriberReference}</span>
+                <Copy className="h-3 w-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
+              </button>
             </div>
-            <p className={`text-xs text-slate-500 dark:text-slate-400 ${mono}`}>
-              Ref: {subscriber.subscriberReference}
-            </p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          {subscriber.status === "ACTIVE" ? (
-            <button
-              type="button"
-              onClick={() => setStatusAction("suspend")}
-              className="h-8 rounded-lg border border-amber-200 bg-amber-50 px-3 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400 dark:hover:bg-amber-950/40"
-            >
-              Suspend Line
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setStatusAction("reactivate")}
-              className="h-8 rounded-lg border border-teal-200 bg-teal-50 px-3 text-xs font-medium text-teal-700 transition-colors hover:bg-teal-100 dark:border-teal-900/40 dark:bg-teal-950/20 dark:text-teal-400 dark:hover:bg-teal-950/40"
-            >
-              Reactivate Line
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setStatusAction("deactivate")}
-            className="h-8 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/40"
-          >
-            Deactivate
-          </button>
-          <button type="button" onClick={onClose} aria-label="Close" className={closeBtn}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Tab Navigation */}
-      <div role="tablist" aria-label="Subscriber sections" className="flex overflow-x-auto border-b border-slate-100 px-6 dark:border-white/[0.06]">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-xs font-medium transition-colors ${tab === id
-              ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
-              : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-              }`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Drawer Body */}
-      <div className="flex-1 overflow-y-auto p-6 text-xs">
-        <div key={tab} className="sv-fade">
-          {tab === "overview" && (
-            <div className="space-y-6">
-              {/* Identity Form */}
-              <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/[0.06] dark:bg-white/[0.01]">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">Subscriber Identity</h4>
-                  {!editingDetails ? (
-                    <button
-                      type="button"
-                      onClick={() => setEditingDetails(true)}
-                      className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:text-slate-300 dark:hover:bg-white/[0.04]"
-                    >
-                      Edit Info
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setEditingDetails(false)}
-                      className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-400 transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:hover:bg-white/[0.04]"
-                    >
-                      Cancel
-                    </button>
+          <nav role="tablist" aria-orientation="vertical" aria-label="Subscriber sections" className="relative flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible md:pb-0">
+            {tabs.map(({ id, label, count, icon: Icon }) => {
+              const on = tab === id;
+              return (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={on}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`relative flex cursor-pointer shrink-0 items-center gap-2.5 rounded px-3 py-2.5 text-[13px] transition-all duration-200 ${sdFocus} ${on
+                    ? "bg-white font-light text-indigo-600 shadow ring-1 ring-slate-200/70 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/20"
+                    : "text-slate-500 hover:bg-white/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-slate-200"
+                    }`}
+                >
+                  <span aria-hidden="true" className={`absolute left-0 top-2.5 hidden h-[calc(100%-20px)] w-[3px] origin-center rounded-r-full bg-indigo-500 transition-transform duration-300 md:block ${on ? "scale-y-100" : "scale-y-0"}`} />
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">{label}</span>
+                  {count !== undefined && (
+                    <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${on ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200" : "bg-slate-200/70 text-slate-600 dark:bg-white/[0.07] dark:text-slate-400"}`}>{count}</span>
                   )}
-                </div>
+                </button>
+              );
+            })}
+          </nav>
 
-                {editingDetails ? (
-                  <form onSubmit={handleSaveDetails} className="mt-4 space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
+          <div className="relative mt-auto hidden space-y-1.5 border-t border-slate-100 p-3 pt-4 md:block dark:border-white/[0.06]">
+            <p className="px-1 pb-1 text-[10.5px] font-medium text-slate-400 dark:text-slate-500">Account actions</p>
+            {statusButtons}
+          </div>
+        </aside>
+
+        {/* ───────── Right pane ───────── */}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 md:px-7 dark:border-white/[0.06]">
+            <div key={current.id} className="sv-fade min-w-0">
+              <h4 className="text-[15px] font-medium tracking-tight text-slate-900 dark:text-white">{current.title}</h4>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{current.desc}</p>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close" className={`${closeBtn} shrink-0 ${sdFocus}`}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 text-xs md:px-7 md:py-6">
+            <div key={tab} className="sv-fade space-y-5">
+              {/* ───────── Overview ───────── */}
+              {tab === "overview" && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {([
+                      { icon: PhoneCall, label: "MSISDN lines", value: msisdns.length, sub: `${verified} verified`, tone: "indigo" as Tone },
+                      { icon: ShieldCheck, label: "Consents", value: consents.length, sub: `${granted} granted`, tone: "teal" as Tone },
+                      { icon: History, label: "Status changes", value: history.length, sub: history.length ? "Fully audited" : "None yet", tone: "amber" as Tone },
+                    ]).map((t, i) => (
+                      <div key={t.label} className={`${sdPanel} sd-rise flex items-center gap-3.5 p-4 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-18px_rgba(99,102,241,0.45)]`} style={{ animationDelay: `${i * 60}ms` }}>
+                        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${TONE[t.tone]}`}><t.icon className="h-5 w-5" /></span>
+                        <div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.label}</p>
+                          <p className="text-[22px] font-light leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">{t.value}</p>
+                          <p className="mt-1 text-[11px] text-slate-400">{t.sub}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Identity */}
+                  <div className={`${sdPanel} sd-rise p-5`} style={{ animationDelay: "180ms" }}>
+                    <SectionHead
+                      title="Subscriber identity"
+                      desc="Name and email used across notifications and records."
+                      action={
+                        editingDetails ? (
+                          <button type="button" onClick={() => setEditingDetails(false)} className={sdGhost}>Cancel</button>
+                        ) : (
+                          <button type="button" onClick={() => setEditingDetails(true)} className={sdGhost}><Pencil className="h-3 w-3" />Edit info</button>
+                        )
+                      }
+                    />
+
+                    {editingDetails ? (
+                      <form onSubmit={handleSaveDetails} className="sv-fade mt-5 space-y-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <label htmlFor="edit-first" className={labelCls}>First name</label>
+                            <input id="edit-first" type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={`${control} w-full px-3 text-xs`} required />
+                          </div>
+                          <div>
+                            <label htmlFor="edit-last" className={labelCls}>Last name</label>
+                            <input id="edit-last" type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} className={`${control} w-full px-3 text-xs`} required />
+                          </div>
+                        </div>
+                        <div>
+                          <label htmlFor="edit-email" className={labelCls}>Email address</label>
+                          <input id="edit-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={`${control} w-full px-3 text-xs`} required />
+                        </div>
+                        <div className="flex justify-end">
+                          <button type="submit" disabled={updateDetailsMutation.isPending} className={btnPrimary}>
+                            {updateDetailsMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            Save changes
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                        <InfoRow icon={Users} label="Full name">{subscriber.firstName} {subscriber.lastName}</InfoRow>
+                        <InfoRow icon={Mail} label="Email address">{subscriber.email}</InfoRow>
+                        <InfoRow icon={ShieldCheck} label="Onboarding"><OnboardingPill status={subscriber.onboardingStatus} /></InfoRow>
+                        <InfoRow icon={Calendar} label="Enrolled">
+                          <span suppressHydrationWarning>{new Date(subscriber.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</span>
+                          <span className="ml-1.5 text-[11px] font-normal text-slate-400" suppressHydrationWarning>{timeAgo(subscriber.createdAt)}</span>
+                        </InfoRow>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Preferences */}
+                  <div className={`${sdPanel} sd-rise p-5`} style={{ animationDelay: "240ms" }}>
+                    <SectionHead title="Experience preferences" desc="Default channel for interactions and the language used for voice and synthesis." />
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="edit-first" className="mb-1 block text-slate-400">First Name</label>
-                        <input
-                          id="edit-first"
-                          type="text"
-                          value={firstName}
-                          onChange={(e) => setFirstName(e.target.value)}
-                          className={`${control} w-full px-3 text-xs`}
-                          required
-                        />
+                        <label htmlFor="pref-language" className={labelCls}>Preferred language</label>
+                        <Select id="pref-language" value={preferredLanguage} onChange={setPreferredLanguage} options={LANGUAGE_OPTIONS} leftIcon={<Globe className="h-3.5 w-3.5 shrink-0 text-slate-400" />} />
                       </div>
                       <div>
-                        <label htmlFor="edit-last" className="mb-1 block text-slate-400">Last Name</label>
-                        <input
-                          id="edit-last"
-                          type="text"
-                          value={lastName}
-                          onChange={(e) => setLastName(e.target.value)}
-                          className={`${control} w-full px-3 text-xs`}
-                          required
-                        />
+                        <label htmlFor="pref-channel" className={labelCls}>Preferred channel</label>
+                        <Select id="pref-channel" value={preferredChannel} onChange={setPreferredChannel} options={PROFILE_CHANNEL_OPTIONS} leftIcon={<MessageSquare className="h-3.5 w-3.5 shrink-0 text-slate-400" />} />
                       </div>
                     </div>
-                    <div>
-                      <label htmlFor="edit-email" className="mb-1 block text-slate-400">Email Address</label>
-                      <input
-                        id="edit-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className={`${control} w-full px-3 text-xs`}
-                        required
-                      />
-                    </div>
-                    <div className="flex justify-end pt-2">
-                      <button
-                        type="submit"
-                        disabled={updateDetailsMutation.isPending}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 active:scale-[0.98] disabled:opacity-50 dark:bg-indigo-500"
-                      >
-                        {updateDetailsMutation.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
-                        Save Changes
+                    <div className="mt-5 flex items-center justify-between gap-3">
+                      <p className={`text-[11px] transition-opacity ${profileDirty ? "text-amber-600 opacity-100 dark:text-amber-400" : "text-slate-400 opacity-70"}`}>
+                        {profileDirty ? "You have unsaved changes" : "All preferences are saved"}
+                      </p>
+                      <button type="button" onClick={handleSaveProfile} disabled={!profileDirty || updateProfileMutation.isPending} className={btnPrimary}>
+                        {updateProfileMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Save preferences
                       </button>
                     </div>
-                  </form>
-                ) : (
-                  <div className="mt-3 grid grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <span className="text-slate-400">Full Name</span>
-                      <p className="mt-0.5 font-medium text-slate-800 dark:text-slate-200">
-                        {subscriber.firstName} {subscriber.lastName}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Email Address</span>
-                      <p className="mt-0.5 font-medium text-slate-800 dark:text-slate-200">{subscriber.email}</p>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Onboarding Status</span>
-                      <div className="mt-1">
-                        <OnboardingPill status={subscriber.onboardingStatus} />
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Enrolled On</span>
-                      <p className="mt-0.5 text-slate-600 dark:text-slate-400" suppressHydrationWarning>
-                        {new Date(subscriber.createdAt).toLocaleString()}
-                      </p>
-                    </div>
                   </div>
-                )}
-              </div>
+                </>
+              )}
 
-              {/* Profile & Communication Preferences */}
-              <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/[0.06] dark:bg-white/[0.01]">
-                <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                  Profile & Experience Preferences
-                </h4>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  Configure default interaction channels and voice/synthesis language
-                </p>
-
-                <div className="mt-4 grid grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="pref-language" className="mb-1 block text-slate-400">Preferred Language</label>
-                    <Select id="pref-language" value={preferredLanguage} onChange={setPreferredLanguage} options={LANGUAGE_OPTIONS} />
+              {/* ───────── Lines ───────── */}
+              {tab === "lines" && (
+                <>
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => setShowAddMsisdn(true)} className={btnPrimary}><Plus className="h-3.5 w-3.5" />Add MSISDN</button>
                   </div>
-                  <div>
-                    <label htmlFor="pref-channel" className="mb-1 block text-slate-400">Preferred Channel</label>
-                    <Select id="pref-channel" value={preferredChannel} onChange={setPreferredChannel} options={PROFILE_CHANNEL_OPTIONS} />
-                  </div>
-                </div>
 
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleSaveProfile}
-                    disabled={updateProfileMutation.isPending}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
-                  >
-                    {updateProfileMutation.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
-                    Save Profile Preferences
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {tab === "lines" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                    MSISDN Line Associations
-                  </h4>
-                  <p className="text-[11px] text-slate-400">
-                    Manage multiple telephone lines, primary routing line, and OTP verification.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddMsisdn(true)}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 active:scale-[0.98] dark:bg-indigo-500"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add MSISDN
-                </button>
-              </div>
-
-              {msisdnsLoading ? (
-                <div className="flex h-32 items-center justify-center text-slate-400">
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                </div>
-              ) : msisdns.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-slate-400 dark:border-white/[0.08]">
-                  <Phone className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
-                  <p className="mt-2 font-medium">No MSISDNs attached</p>
-                  <p className="text-[11px]">Click &ldquo;Add MSISDN&rdquo; to attach a line to this subscriber.</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-white/[0.06] dark:border-white/[0.06]">
-                  {msisdns.map((m: SubscriberMSISDN) => (
-                    <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-white/[0.05] dark:text-indigo-400">
-                          <Smartphone className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-sm font-medium text-slate-900 dark:text-white ${mono}`}>
-                              {m.msisdn}
-                            </span>
-                            {m.primaryNumber && (
-                              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
-                                Primary
+                  {msisdnsLoading ? (
+                    <MusicLoader label="Loading lines" className="h-44" />
+                  ) : msisdns.length === 0 ? (
+                    <EmptyState icon={Phone} title="No MSISDNs attached" desc="Add a line to let this subscriber reach the platform on that number." />
+                  ) : (
+                    <ul className="space-y-3">
+                      {msisdns.map((m: SubscriberMSISDN, i: number) => {
+                        const isVerified = m.verificationStatus === "VERIFIED";
+                        const confirming = confirmLineId === m.id;
+                        return (
+                          <li
+                            key={m.id}
+                            className={`${sdPanel} sd-rise flex flex-wrap items-center justify-between gap-4 p-4 transition duration-300 hover:-translate-y-px ${m.primaryNumber ? "ring-1 ring-inset ring-indigo-400/40 dark:ring-indigo-400/30" : ""}`}
+                            style={{ animationDelay: `${i * 55}ms` }}
+                          >
+                            <div className="flex min-w-0 items-center gap-3.5">
+                              <span className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[11px] font-semibold tracking-wide ${TONE[m.primaryNumber ? "indigo" : "slate"]}`}>
+                                {(m.operatorCode || "—").slice(0, 3).toUpperCase()}
+                                {m.primaryNumber && <Star className="absolute -right-1 -top-1 h-3.5 w-3.5 fill-indigo-500 text-indigo-500" />}
                               </span>
-                            )}
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-white/[0.05] dark:text-slate-400">
-                              {m.operatorCode}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex items-center gap-2 text-[11px]">
-                            {m.verificationStatus === "VERIFIED" ? (
-                              <span className="inline-flex items-center gap-1 text-teal-600 dark:text-teal-400">
-                                <ShieldCheck className="h-3 w-3" />
-                                Verified {m.verifiedAt ? `on ${new Date(m.verifiedAt).toLocaleDateString()}` : ""}
-                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className={`text-[15px] font-medium tracking-tight text-slate-900 dark:text-white ${mono}`}>{m.msisdn}</span>
+                                  {m.primaryNumber && <Chip tone="indigo">Primary</Chip>}
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                  <Chip tone="slate">{m.operatorCode}</Chip>
+                                  {isVerified ? (
+                                    <Chip tone="teal"><ShieldCheck className="h-3 w-3" />Verified{m.verifiedAt ? ` ${new Date(m.verifiedAt).toLocaleDateString()}` : ""}</Chip>
+                                  ) : (
+                                    <Chip tone="amber"><AlertCircle className="h-3 w-3" />Unverified</Chip>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {confirming ? (
+                              <div className="sv-fade flex items-center gap-2">
+                                <span className="text-xs text-slate-500 dark:text-slate-400">Deactivate this line?</span>
+                                <button type="button" onClick={() => setConfirmLineId(null)} className={sdGhost}>Keep</button>
+                                <button type="button" onClick={() => handleDeactivateMsisdn(m.id, m.msisdn)} disabled={deactivateMsisdnMutation.isPending} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white transition-all hover:bg-rose-500 active:scale-[0.98] disabled:opacity-50">
+                                  {deactivateMsisdnMutation.isPending && <Loader2 className="h-3 w-3 animate-spin" />}Deactivate
+                                </button>
+                              </div>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                                <AlertCircle className="h-3 w-3" />
-                                Unverified Line
-                              </span>
+                              <div className="flex items-center gap-2">
+                                {!isVerified && (
+                                  <button type="button" onClick={() => handleRequestOtp(m)} disabled={requestOtpMutation.isPending} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
+                                    <KeyRound className="h-3.5 w-3.5" />Request OTP
+                                  </button>
+                                )}
+                                {!m.primaryNumber && (
+                                  <button type="button" onClick={() => handleChangePrimary(m.id)} disabled={changePrimaryMutation.isPending} className={sdGhost}>
+                                    <Star className="h-3.5 w-3.5" />Set primary
+                                  </button>
+                                )}
+                                <button type="button" onClick={() => setConfirmLineId(m.id)} title="Deactivate line" aria-label={`Deactivate line ${m.msisdn}`} className={`grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 ${sdFocus} dark:hover:bg-rose-950/30 dark:hover:text-rose-400`}>
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             )}
-                          </div>
-                        </div>
-                      </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
+              )}
 
-                      <div className="flex items-center gap-2">
-                        {m.verificationStatus !== "VERIFIED" && (
-                          <button
-                            type="button"
-                            onClick={() => handleRequestOtp(m)}
-                            disabled={requestOtpMutation.isPending}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-medium text-amber-700 transition-colors hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                          >
-                            <KeyRound className="h-3 w-3" />
-                            Request OTP
-                          </button>
-                        )}
-                        {!m.primaryNumber && (
-                          <button
-                            type="button"
-                            onClick={() => handleChangePrimary(m.id)}
-                            disabled={changePrimaryMutation.isPending}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] text-slate-600 transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:text-slate-300 dark:hover:bg-white/[0.04]"
-                          >
-                            Set Primary
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleDeactivateMsisdn(m.id, m.msisdn)}
-                          disabled={deactivateMsisdnMutation.isPending}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                          title="Deactivate Line"
-                          aria-label={`Deactivate line ${m.msisdn}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              {/* ───────── Consents ───────── */}
+              {tab === "consents" && (
+                <>
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => setShowCaptureConsent(true)} className={btnTeal}><Plus className="h-3.5 w-3.5" />Capture consent</button>
+                  </div>
+
+                  {consentsLoading ? (
+                    <MusicLoader label="Loading consents" className="h-44" />
+                  ) : consents.length === 0 ? (
+                    <EmptyState icon={ShieldCheck} title="No recorded consents" desc="Capture consent evidence to stay within regulatory requirements." />
+                  ) : (
+                    <ul className="space-y-3">
+                      {consents.map((c: SubscriberConsent, i: number) => {
+                        const ok = c.consentStatus === "GRANTED";
+                        const PurposeIcon = c.purpose === "VOICE_RECORDING" ? Mic : Sparkles;
+                        return (
+                          <li key={c.id} className={`${sdPanel} sd-rise p-4`} style={{ animationDelay: `${i * 55}ms` }}>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${TONE[ok ? "teal" : "rose"]}`}><PurposeIcon className="h-[18px] w-[18px]" /></span>
+                                <div>
+                                  <p className="text-[13px] font-medium text-slate-900 dark:text-white">{titleCase(c.purpose)}</p>
+                                  <p className="mt-0.5 text-[11px] text-slate-400" suppressHydrationWarning title={new Date(c.capturedAt).toLocaleString()}>Captured {timeAgo(c.capturedAt)}</p>
+                                </div>
+                              </div>
+                              <Chip tone={ok ? "teal" : "rose"}>{ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}{titleCase(c.consentStatus)}</Chip>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <Chip tone="slate">Channel: {titleCase(c.captureChannel)}</Chip>
+                              <Chip tone="slate">Policy {c.policyVersion}</Chip>
+                            </div>
+
+                            {c.evidence && Object.keys(c.evidence).length > 0 && (
+                              <details className="group mt-3">
+                                <summary className={`flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-[11px] font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-300 ${sdFocus} [&::-webkit-details-marker]:hidden`}>
+                                  <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-180" />
+                                  Evidence record
+                                </summary>
+                                <pre className={`sv-fade mt-2 overflow-x-auto rounded-xl bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-300 ${mono}`}>{JSON.stringify(c.evidence, null, 2)}</pre>
+                              </details>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
+              )}
+
+              {/* ───────── History ───────── */}
+              {tab === "history" && (
+                <>
+                  {historyLoading ? (
+                    <MusicLoader label="Loading history" className="h-44" />
+                  ) : history.length === 0 ? (
+                    <EmptyState icon={History} title="No state transitions yet" desc="Suspensions, reactivations and deactivations will appear here with their reasons." />
+                  ) : (
+                    <ol className="relative ml-3 space-y-4 border-l border-slate-200 pl-6 dark:border-white/[0.08]">
+                      {history.map((h: SubscriberStatusHistory, i: number) => {
+                        const next = toneOfStatus(h.newStatus);
+                        return (
+                          <li key={h.id} className="sd-rise relative" style={{ animationDelay: `${i * 55}ms` }}>
+                            <span className={`absolute -left-[31px] top-4 h-3 w-3 rounded-full ring-4 ring-white dark:ring-[#060A17] ${DOT[next]}`} />
+                            <div className={`${sdPanel} p-4`}>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <Chip tone={toneOfStatus(h.previousStatus)}>{titleCase(h.previousStatus)}</Chip>
+                                  <span className="text-slate-300 dark:text-slate-600">→</span>
+                                  <Chip tone={next}>{titleCase(h.newStatus)}</Chip>
+                                </div>
+                                <span className="text-[11px] text-slate-400" suppressHydrationWarning title={new Date(h.changedAt).toLocaleString()}>{timeAgo(h.changedAt)}</span>
+                              </div>
+                              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.03] dark:text-slate-300">
+                                {h.reason ? `“${h.reason}”` : "No explicit reason logged"}
+                              </p>
+                              <p className="mt-2 text-[11px] text-slate-400">
+                                Changed by <span className={`text-slate-600 dark:text-slate-300 ${mono}`}>{h.changedBy || "system"}</span>
+                              </p>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </>
               )}
             </div>
-          )}
+          </div>
 
-          {tab === "consents" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                    Consent Audit Trail (BR-002)
-                  </h4>
-                  <p className="text-[11px] text-slate-400">
-                    Explicit consent capture records for voice recording and AI synthesis.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCaptureConsent(true)}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-medium text-white shadow-sm transition-all hover:bg-teal-500 active:scale-[0.98] dark:bg-teal-500"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Capture Consent
-                </button>
-              </div>
-
-              {consentsLoading ? (
-                <div className="flex h-32 items-center justify-center text-slate-400">
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                </div>
-              ) : consents.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-slate-400 dark:border-white/[0.08]">
-                  <ShieldCheck className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
-                  <p className="mt-2 font-medium">No recorded consents</p>
-                  <p className="text-[11px]">Capture consent evidence to comply with regulatory standards.</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-white/[0.06] dark:border-white/[0.06]">
-                  {consents.map((c: SubscriberConsent) => (
-                    <div key={c.id} className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${c.consentStatus === "GRANTED"
-                              ? "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
-                              : "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
-                              }`}
-                          >
-                            {c.consentStatus}
-                          </span>
-                          <span className="font-medium text-slate-800 dark:text-slate-200">{c.purpose}</span>
-                        </div>
-                        <span className="text-[11px] text-slate-400" suppressHydrationWarning>
-                          {new Date(c.capturedAt).toLocaleString()}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>Channel: <strong className="text-slate-700 dark:text-slate-300">{c.captureChannel}</strong></span>
-                        <span>Policy: <strong className="text-slate-700 dark:text-slate-300">{c.policyVersion}</strong></span>
-                      </div>
-                      {c.evidence && Object.keys(c.evidence).length > 0 && (
-                        <div className="mt-2 rounded bg-slate-50 p-2 dark:bg-white/[0.02]">
-                          <span className="text-[10px] uppercase text-slate-400">Evidence Record</span>
-                          <pre className={`mt-0.5 overflow-x-auto text-[10px] text-slate-600 dark:text-slate-400 ${mono}`}>
-                            {JSON.stringify(c.evidence, null, 2)}
-                          </pre>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {tab === "history" && (
-            <div className="space-y-4">
-              <div>
-                <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                  Status Transition Audit Trail
-                </h4>
-                <p className="text-[11px] text-slate-400">
-                  Complete audit log of operational state changes and suspension reasons.
-                </p>
-              </div>
-
-              {historyLoading ? (
-                <div className="flex h-32 items-center justify-center text-slate-400">
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                </div>
-              ) : history.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-slate-400 dark:border-white/[0.08]">
-                  <History className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
-                  <p className="mt-2 font-medium">No state transitions recorded</p>
-                </div>
-              ) : (
-                <div className="relative pl-6 before:absolute before:bottom-0 before:left-2 before:top-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
-                  {history.map((h: SubscriberStatusHistory) => (
-                    <div key={h.id} className="relative mb-6 last:mb-0">
-                      <span className="absolute -left-6 top-1 h-3 w-3 rounded-full border-2 border-white bg-indigo-500 dark:border-[#060A17]" />
-                      <div className="rounded-xl border border-slate-200/80 p-3.5 dark:border-white/[0.06] dark:bg-white/[0.01]">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
-                            {h.previousStatus} &rarr; <strong className="text-indigo-600 dark:text-indigo-400">{h.newStatus}</strong>
-                          </span>
-                          <span className="text-[10px] text-slate-400" suppressHydrationWarning>
-                            {new Date(h.changedAt).toLocaleString()}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                          Reason: {h.reason || "No explicit reason logged"}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">
-                          Changed By: <span className={mono}>{h.changedBy || "system"}</span>
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+          {/* Mobile account actions (the rail hides them on small screens) */}
+          <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-slate-100 p-3 md:hidden dark:border-white/[0.06]">{statusButtons}</div>
+        </section>
       </div>
 
-      {/* Sub-modals inside Drawer */}
+      {/* Sub-modals */}
       {statusAction && (
         <StatusChangeModal
           action={statusAction}
@@ -1748,20 +1707,11 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
       )}
 
       {showAddMsisdn && (
-        <AddMsisdnModal
-          tenantId={tenantId}
-          subscriberId={subscriber.id}
-          operators={operators}
-          onClose={() => setShowAddMsisdn(false)}
-        />
+        <AddMsisdnModal tenantId={tenantId} subscriberId={subscriber.id} operators={operators} onClose={() => setShowAddMsisdn(false)} />
       )}
 
       {showCaptureConsent && (
-        <CaptureConsentModal
-          tenantId={tenantId}
-          subscriberId={subscriber.id}
-          onClose={() => setShowCaptureConsent(false)}
-        />
+        <CaptureConsentModal tenantId={tenantId} subscriberId={subscriber.id} onClose={() => setShowCaptureConsent(false)} />
       )}
     </ModalShell>
   );
@@ -1912,7 +1862,7 @@ export default function SubscribersPage() {
     [subscribers]
   );
 
-  const th = "px-5 py-3 text-left text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400";
+  const th = "px-5 py-3 text-left text-[11px] font-light uppercase tracking-wider text-slate-500 dark:text-slate-500";
 
   // CSV export handler (exports what the filters currently show)
   const handleExportCSV = () => {
@@ -1989,7 +1939,7 @@ export default function SubscribersPage() {
             <button
               type="button"
               onClick={() => refetchSubscribers()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+              className="inline-flex h-9 items-center cursor-pointer gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
               title="Refresh directory"
               aria-label="Refresh directory"
             >
@@ -2000,7 +1950,7 @@ export default function SubscribersPage() {
               type="button"
               onClick={handleExportCSV}
               disabled={filtered.length === 0}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 text-xs font-light text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]"
             >
               <Download className="h-3.5 w-3.5 text-slate-400" />
               Export Directory
@@ -2009,7 +1959,7 @@ export default function SubscribersPage() {
             <button
               type="button"
               onClick={() => setShowRegisterModal(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-xs font-medium text-white shadow-sm transition-all hover:bg-indigo-500 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 text-xs font-light text-white transition-all hover:bg-indigo-500 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-400"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Register Subscriber
@@ -2021,7 +1971,7 @@ export default function SubscribersPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className={`p-4 ${card}`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Subscribers</span>
+              <span className="text-[14px] font-light text-slate-500 dark:text-slate-800">Total Subscribers</span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
                 <Users className="h-4 w-4" />
               </span>
@@ -2029,12 +1979,12 @@ export default function SubscribersPage() {
             <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">
               {subscribersLoading ? "…" : subscribers.length}
             </p>
-            <p className="mt-1 text-[11px] text-teal-500">Live tenant directory</p>
+            <p className="mt-1 text-[11px] text-teal-500 font-light">Live Tenant Directory</p>
           </div>
 
           <div className={`p-4 ${card}`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Lines</span>
+              <span className="text-[14px] font-light text-slate-500 dark:text-slate-800">Active Lines</span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500/10 text-teal-400">
                 <ShieldCheck className="h-4 w-4" />
               </span>
@@ -2042,12 +1992,12 @@ export default function SubscribersPage() {
             <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">
               {subscribersLoading ? "…" : activeCount}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">Provisioned & active</p>
+            <p className="mt-1 text-[11px] text-slate-500 font-light">Provisioned & Active</p>
           </div>
 
           <div className={`p-4 ${card}`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Onboarding In-Progress</span>
+              <span className="text-[14px] font-light text-slate-500 dark:text-slate-800">Onboarding In-Progress</span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
                 <AlertCircle className="h-4 w-4" />
               </span>
@@ -2055,12 +2005,12 @@ export default function SubscribersPage() {
             <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">
               {subscribersLoading ? "…" : pendingCount}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">Pending line OTP verification</p>
+            <p className="mt-1 text-[11px] text-slate-500 font-light">Pending line OTP Verification</p>
           </div>
 
           <div className={`p-4 ${card}`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Suspended / Inactive</span>
+              <span className="text-[14px] font-light text-slate-500 dark:text-slate-800">Suspended / Inactive</span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500/10 text-rose-400">
                 <UserX className="h-4 w-4" />
               </span>
@@ -2068,7 +2018,7 @@ export default function SubscribersPage() {
             <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">
               {subscribersLoading ? "…" : suspendedCount}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">Require administrative action</p>
+            <p className="mt-1 text-[11px] text-slate-500 font-light">Require Administrative Action</p>
           </div>
         </div>
 

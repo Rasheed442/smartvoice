@@ -29,7 +29,7 @@ type Stat = {
 /** TODO: Replace with real API values */
 const STATS: Stat[] = [
   {
-    label: "Total tenants",
+    label: "Total Tenants",
     value: 0,
     decimals: 0,
     icon: "tenants",
@@ -37,7 +37,7 @@ const STATS: Stat[] = [
     glow: "rgba(99,102,241,0.18)"
   },
   {
-    label: "Active subscribers",
+    label: "Active Subscribers",
     value: 0,
     decimals: 1,
     suffix: "K",
@@ -46,7 +46,7 @@ const STATS: Stat[] = [
     glow: "rgba(99,102,241,0.18)"
   },
   {
-    label: "Provisioning success",
+    label: "Provisioning Success",
     value: 0,
     decimals: 1,
     suffix: "%",
@@ -57,7 +57,7 @@ const STATS: Stat[] = [
     progress: 0
   },
   {
-    label: "Failed transactions",
+    label: "Failed Transactions",
     value: 0,
     decimals: 0,
     icon: "alert",
@@ -252,7 +252,7 @@ function StatCard({ stat, index }: { stat: Stat; index: number }) {
       />
 
       <div className="relative flex items-start justify-between">
-        <p className="text-xs font-light text-slate-400 dark:text-slate-500">{stat.label}</p>
+        <p className="text-[16px] font-light text-slate-400 dark:text-slate-500">{stat.label}</p>
         <span style={{ color: stat.accent }}>
           <Icon name={stat.icon} className="h-4 w-4" strokeWidth={1.7} />
         </span>
