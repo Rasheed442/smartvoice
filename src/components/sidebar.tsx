@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon, type IconName } from "./Icon";
 import { useTenants } from "@/hooks/use-tenants";
@@ -57,7 +57,6 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
         href: "/audio-composition",
         icon: "layout",
         children: [
-          { label: "Overview", href: "/audio-composition", icon: "layout" },
           { label: "Composition Jobs", href: "/audio-composition/jobs", icon: "play" },
           { label: "Source Artifact Recovery", href: "/audio-composition/recovery", icon: "refresh" },
           { label: "Composition Profiles", href: "/audio-composition/profiles", icon: "user" },
@@ -81,6 +80,7 @@ function formatBadgeCount(n: number): string {
 }
 
 function NavItemRow({ item, pathname, onClose, getBadge }: { item: NavItem; pathname: string; onClose: () => void; getBadge: (item: NavItem) => string | undefined }) {
+  const router = useRouter();
   const hasChildren = item.children && item.children.length > 0;
   const childActive = hasChildren && item.children!.some(c => pathname === c.href || pathname.startsWith(c.href + "/"));
   const active = !item.soon && (pathname === item.href || pathname.startsWith(item.href + "/") || childActive);
@@ -156,7 +156,11 @@ function NavItemRow({ item, pathname, onClose, getBadge }: { item: NavItem; path
       {hasChildren ? (
         <button
           type="button"
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            router.push(item.href);
+            setOpen(!open);
+            onClose();
+          }}
           className={
             "group relative flex w-full items-center gap-3 rounded-xl py-1.5 pr-3 text-[14px] outline-none transition-all duration-300 " +
             "focus-visible:ring-2 focus-visible:ring-indigo-400/60 " +

@@ -58,7 +58,7 @@ const BASE: Settings = { duck: true, threshold: 0.05, ratio: 6, attack: 20, rele
 /* ───────── Tokens ───────── */
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50";
 const soft = (v: string, pct = 12) => `color-mix(in srgb, var(${v}) ${pct}%, transparent)`;
-const fieldBase = "w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] transition placeholder:text-[var(--mute)] hover:border-[var(--mute)]/40 focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/10 disabled:cursor-not-allowed disabled:bg-[var(--soft)] disabled:text-[var(--mute)]";
+const fieldBase = "w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] transition placeholder:text-[13px] hover:border-[var(--mute)]/40 focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/10 disabled:cursor-not-allowed disabled:bg-[var(--soft)] disabled:text-[var(--mute)]";
 const ghostBtn = `inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 text-[12.5px] font-light cursor-pointer transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)] active:scale-[0.98] ${focus}`;
 const primaryBtn = `inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-600 px-4 text-[13px] font-semibold text-white shadow-[0_8px_18px_-8px_rgba(79,70,229,0.8)] transition duration-300 hover:-translate-y-px hover:shadow-[0_12px_22px_-8px_rgba(79,70,229,0.9)] active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:hover:translate-y-0 ${focus}`;
 
@@ -465,7 +465,7 @@ export default function CreateCompositionPage() {
           <div className="min-w-0 divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--paper)] shadow-[0_1px_2px_rgba(30,27,75,0.04)]">
             <Section n={1} delay={40} done={done[0]} title="Source Speech Artifact" desc="Select the generated speech (source audio) to be composed with music.">
               <div className="flex gap-2">
-                <div className="min-w-0 flex-1"><input type="text" value={artifactId} onChange={(e) => setArtifactId(e.target.value)} placeholder="Enter artifact ID (UUID)" className={`${fieldBase} h-9 px-3 font-mono ${focus}`} /></div>
+                <div className="min-w-0 flex-1"><input type="text" value={artifactId} onChange={(e) => setArtifactId(e.target.value)} placeholder="Enter artifact ID" className={`${fieldBase} h-9 px-3 font-mono ${focus}`} /></div>
                 <button type="button" onClick={() => setBrowse(true)} className={ghostBtn}><FolderOpen className="h-3.5 w-3.5" /><span className="hidden sm:inline">Browse Artifacts</span></button>
               </div>
               <div className="mt-2.5 grid gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
