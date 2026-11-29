@@ -42,4 +42,4 @@ next-env.d.ts
 
 # docs & tooling exports
 SmartVoice_Suite_Functional_Requirements_Document*.md
-Smart Voice.postman_collection.json
+SmartVoice.postman_collection.json

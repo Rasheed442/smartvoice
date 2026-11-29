@@ -606,7 +606,7 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
                   {JOB.status === "Processing" ? <span className="relative flex h-2 w-2"><span className="cd-ping absolute inset-0 rounded-full" style={{ background: `var(${st.v})` }} /><span className="relative h-2 w-2 rounded-full" style={{ background: `var(${st.v})` }} /></span> : <StIcon className="h-3.5 w-3.5" />}{JOB.status}
                 </span>
               </div>
-              <p className="text-[12.5px] text-[var(--mute)]">View the composed audio, sources, parameters, and job lineage.</p>
+              <p className="text-[12.5px] font-light text-[var(--mute)]">View the composed audio, sources, parameters, and job lineage.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -624,9 +624,9 @@ export default function JobDetailsClient({ jobId }: { jobId: string }) {
             ["Created At", JOB.createdAt, false, Calendar], ["Completed At", JOB.completedAt, false, Calendar],
           ] as [string, string, boolean, LucideIcon | "chip" | null][]).map(([k, v, cp, ic], i) => (
             <div key={k} className={`min-w-0 ${i ? "xl:pl-6" : ""}`}>
-              <dt className="text-[12px] text-[var(--mute)]">{k}</dt>
+              <dt className="text-[12px] font-light pb-1 text-[var(--mute)]">{k}</dt>
               <dd className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
-                {ic === "chip" ? <span className="truncate rounded-full px-2.5 py-1 font-mono text-[11.5px]" style={{ background: soft("--accent", 12), color: "var(--accent)" }}>{v}</span>
+                {ic === "chip" ? <span className="truncate rounded-xl px-2.5 font-light py-1 font-mono text-[11.5px]" style={{ background: soft("--accent", 12), color: "var(--accent)" }}>{v}</span>
                   : <>{ic && (() => { const I = ic as LucideIcon; return <I className="h-3.5 w-3.5 shrink-0 text-[var(--mute)]" />; })()}<span className={`truncate ${cp ? "font-mono text-[12.5px]" : "tabular-nums"}`} title={v}>{v}</span></>}
                 {cp && <CopyBtn text={v} label={k} onCopy={copy} />}
               </dd>

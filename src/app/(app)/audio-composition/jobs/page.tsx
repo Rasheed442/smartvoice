@@ -449,11 +449,18 @@ export default function CompositionJobsPage() {
     return (
       <div className="cj relative grid min-h-full place-items-center px-4 py-32">
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <div className="flex flex-col items-center text-center">
-          <AlertCircle className="h-10 w-10 text-[var(--bad)]" />
-          <p className="mt-4 text-[15px] font-medium">Failed to load composition jobs</p>
-          <p className="mt-1 text-[13px] text-[var(--mute)]">{jobsQuery.error instanceof Error ? jobsQuery.error.message : "Something went wrong"}</p>
-          <button type="button" onClick={() => jobsQuery.refetch()} className={`mt-5 h-10 rounded-full bg-indigo-600 px-5 text-[13px] font-medium text-white hover:bg-indigo-700 ${focus}`}>Try again</button>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[420px]" style={{ background: "radial-gradient(600px circle at 85% -10%, color-mix(in srgb, var(--bad) 10%, transparent), transparent 70%)" }} />
+        <div className="relative w-full max-w-[480px] rounded-3xl border border-dashed border-[var(--line)] bg-[var(--paper)]/60 px-6 py-14 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full" style={{ background: soft("--bad", 12), color: "var(--bad)" }}>
+            <AlertCircle className="h-6 w-6" />
+          </span>
+          <p className={`mt-5 text-[22px] ${serif}`}>Couldn&rsquo;t load composition jobs</p>
+          <p className="mx-auto mt-1.5 max-w-[38ch] text-[13.5px] leading-relaxed text-[var(--mute)]">
+            {jobsQuery.error instanceof Error ? jobsQuery.error.message : "Something went wrong while fetching jobs. Check your connection and try again."}
+          </p>
+          <button type="button" onClick={() => jobsQuery.refetch()} className={`mt-6 inline-flex h-10 items-center gap-2 rounded-full bg-indigo-600 px-5 text-[13px] font-medium text-white shadow-[0_8px_18px_-8px_rgba(79,70,229,0.8)] transition hover:bg-indigo-700 ${focus}`}>
+            <RefreshCw className="h-3.5 w-3.5" />Try again
+          </button>
         </div>
       </div>
     );
