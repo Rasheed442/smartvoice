@@ -73,6 +73,10 @@ export const ENDPOINTS = {
     trackLicenceRevoke: (id: string) => `/admin/music-catalogue/tracks/${id}/licence/revoke`,
     summary: "/admin/music-catalogue/summary",
   },
+  platformAudio: {
+    voices: "/audio/voices",
+    languages: "/audio/voices/languages",
+  },
   audioComposition: {
     summary: "/admin/audio-composition/summary",
     profiles: "/admin/audio-composition/profiles",

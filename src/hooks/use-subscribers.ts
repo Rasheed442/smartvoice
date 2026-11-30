@@ -89,6 +89,33 @@ export function useSubscriberMsisdns(tenantId?: string, subscriberId?: string) {
   });
 }
 
+/**
+ * Fetch the primary MSISDN for a set of subscribers (used to label
+ * subscribers who have not provided a name yet). Returns a map of
+ * subscriberId → phone number.
+ */
+export function useSubscriberPhones(tenantId: string | undefined, subscriberIds: string[]) {
+  const queries = useQueries({
+    queries: subscriberIds.map((id) => ({
+      queryKey: subscriberKeys.msisdns(tenantId || "", id),
+      queryFn: () => getSubscriberMsisdns(tenantId!, id),
+      enabled: Boolean(tenantId && id),
+      staleTime: 60_000,
+    })),
+  });
+  const phones: Record<string, string> = {};
+  queries.forEach((q, i) => {
+    const list = q.data ?? [];
+    const primary =
+      list.find((m) => m.primaryNumber && m.status === "ACTIVE") ??
+      list.find((m) => m.primaryNumber) ??
+      list.find((m) => m.status === "ACTIVE") ??
+      list[0];
+    if (primary?.msisdn) phones[subscriberIds[i]] = primary.msisdn;
+  });
+  return phones;
+}
+
 export function useSubscriberConsents(tenantId?: string, subscriberId?: string) {
   return useQuery({
     queryKey: subscriberKeys.consents(tenantId || "", subscriberId || ""),

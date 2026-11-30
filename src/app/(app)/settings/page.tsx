@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import {
+  Mic,
+  Music,
   Radio,
   Save,
   Settings2,
@@ -11,48 +13,10 @@ import {
   Volume2
 } from "lucide-react";
 import { useToast } from "@/components/toast";
+import { MusicLoader } from "@/components/MusicLoader";
+import { usePlatformLanguages, usePlatformVoices } from "@/hooks/use-platform-audio";
 
 type SettingsTab = "general" | "gateways" | "media" | "team";
-
-interface AdminUser {
-  id: string;
-  name: string;
-  email: string;
-  role: "Super Admin" | "Operator Lead" | "Operations Support";
-  status: "ACTIVE" | "PENDING";
-  twoFactor: boolean;
-  lastLogin: string;
-}
-
-const MOCK_ADMINS: AdminUser[] = [
-  {
-    id: "usr_01",
-    name: "Oluwaseun Adeyemi",
-    email: "o.adeyemi@telemagicgroup.com",
-    role: "Super Admin",
-    status: "ACTIVE",
-    twoFactor: true,
-    lastLogin: "2026-11-22T18:40:00Z"
-  },
-  {
-    id: "usr_02",
-    name: "Ibrahim Musa",
-    email: "i.musa@telemagicgroup.com",
-    role: "Operator Lead",
-    status: "ACTIVE",
-    twoFactor: true,
-    lastLogin: "2026-11-22T14:15:00Z"
-  },
-  {
-    id: "usr_03",
-    name: "Ngozi Okafor",
-    email: "n.okafor@telemagicgroup.com",
-    role: "Operations Support",
-    status: "ACTIVE",
-    twoFactor: false,
-    lastLogin: "2026-11-21T09:30:00Z"
-  }
-];
 
 const mono = "font-mono";
 const card =
@@ -68,26 +32,28 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [saving, setSaving] = useState(false);
+  const voicesQuery = usePlatformVoices();
+  const languagesQuery = usePlatformLanguages();
 
-  // Form State
-  const [platformName, setPlatformName] = useState("SmartVoice Suite Production");
-  const [festiveMode, setFestiveMode] = useState(true);
-  const [defaultTenant, setDefaultTenant] = useState("TELEMAGIC");
-  const [ussdShortcode, setUssdShortcode] = useState("*410#");
-  const [sdpTimeoutSec, setSdpTimeoutSec] = useState("8");
-  const [waWebhookVerifyToken, setWaWebhookVerifyToken] = useState("sv_waba_festive_2026_secret_key");
+  // Form State — no settings endpoint exists yet, fields start empty
+  const [platformName, setPlatformName] = useState("");
+  const [festiveMode, setFestiveMode] = useState(false);
+  const [defaultTenant, setDefaultTenant] = useState("");
+  const [ussdShortcode, setUssdShortcode] = useState("");
+  const [sdpTimeoutSec, setSdpTimeoutSec] = useState("");
+  const [waWebhookVerifyToken, setWaWebhookVerifyToken] = useState("");
   const [audioFormat, setAudioFormat] = useState("PCM_WAV_16KHZ");
-  const [maxAudioDuration, setMaxAudioDuration] = useState("30");
-  const [sftpHost, setSftpHost] = useState("sftp.operator-cms.telemagicgroup.com");
+  const [maxAudioDuration, setMaxAudioDuration] = useState("");
+  const [sftpHost, setSftpHost] = useState("");
 
   const handleSave = () => {
     setSaving(true);
     setTimeout(() => {
       setSaving(false);
       toast({
-        variant: "success",
-        title: "Settings saved",
-        description: "Platform configuration has been synchronized across cluster nodes."
+        variant: "info",
+        title: "Settings not persisted",
+        description: "No platform settings endpoint exists yet — changes are local only."
       });
     }, 600);
   };
@@ -326,6 +292,80 @@ export default function SettingsPage() {
                 </div>
               </div>
             </div>
+
+            {/* Voice & Language — live platform catalogue */}
+            <div className={`p-6 ${card}`}>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-white/[0.06]">
+                <div>
+                  <h3 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-white">
+                    <Mic className="h-4 w-4 text-indigo-500" /> Voice &amp; Language Catalogue
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Synthesis voices and languages available on the platform (GET /audio/voices).
+                  </p>
+                </div>
+                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-white/[0.05] dark:text-slate-400">
+                  {voicesQuery.data?.length ?? 0} voices
+                </span>
+              </div>
+
+              {languagesQuery.isLoading || voicesQuery.isLoading ? (
+                <div className="flex justify-center py-10"><MusicLoader label="" /></div>
+              ) : languagesQuery.isError || voicesQuery.isError ? (
+                <p className="mt-5 text-xs text-rose-500">
+                  Failed to load voice catalogue — {(voicesQuery.error ?? languagesQuery.error) instanceof Error
+                    ? ((voicesQuery.error ?? languagesQuery.error) as Error).message
+                    : "unknown error"}
+                </p>
+              ) : (
+                <>
+                  <div className="mt-5">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">Supported languages</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {(languagesQuery.data ?? []).map((lang) => (
+                        <span key={lang} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300">
+                          {lang}
+                        </span>
+                      ))}
+                      {(languagesQuery.data ?? []).length === 0 && (
+                        <span className="text-xs text-slate-400">No languages reported by the platform.</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-6 divide-y divide-slate-100 dark:divide-slate-800/50">
+                    {(voicesQuery.data ?? []).map((voice) => (
+                      <div key={`${voice.provider}:${voice.voiceId}`} className="flex items-center justify-between gap-4 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/10 dark:text-indigo-300">
+                            <Music className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-white">
+                              <span className={mono}>{voice.voiceId}</span>
+                              {voice.defaultVoice && (
+                                <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-medium text-teal-600 dark:bg-teal-500/10 dark:text-teal-300">Default</span>
+                              )}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                              {voice.description || "No description"} · {voice.provider}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                          {voice.languages.map((lang) => (
+                            <span key={lang} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-white/[0.05] dark:text-slate-400">{lang}</span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {(voicesQuery.data ?? []).length === 0 && (
+                      <p className="py-6 text-center text-xs text-slate-400">No voices available on the platform yet.</p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -342,30 +382,12 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="mt-5 divide-y divide-slate-100 dark:divide-slate-800/50">
-                {MOCK_ADMINS.map((admin) => (
-                  <div key={admin.id} className="flex items-center justify-between py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-xs font-semibold text-indigo-600 dark:bg-white/[0.05] dark:text-indigo-400">
-                        {admin.name.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="text-xs font-medium text-slate-900 dark:text-white">{admin.name}</p>
-                        <p className={`text-[11px] text-slate-400 ${mono}`}>{admin.email}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-white/[0.05] dark:text-slate-300">
-                        {admin.role}
-                      </span>
-                      <span className={`inline-flex items-center gap-1 text-xs ${admin.twoFactor ? "text-teal-600 dark:text-teal-400" : "text-amber-500"}`}>
-                        <Shield className="h-3.5 w-3.5" />
-                        {admin.twoFactor ? "2FA Active" : "2FA Off"}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+              <div className="mt-5 flex flex-col items-center rounded-xl border border-dashed border-slate-200 px-6 py-12 text-center dark:border-white/[0.08]">
+                <Shield className="h-8 w-8 text-slate-300 dark:text-slate-600" />
+                <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">No admin directory available</p>
+                <p className="mt-1 max-w-[40ch] text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                  Administrator accounts are managed by the platform auth service — there is no admin-users endpoint to list them yet.
+                </p>
               </div>
             </div>
           </div>

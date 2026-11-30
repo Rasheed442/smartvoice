@@ -51,6 +51,7 @@ import {
   useSubscriberDetails,
   useSubscriberMsisdns,
   useSubscribers,
+  useSubscriberPhones,
   useSubscriberStatusHistory,
   useSuspendSubscriber,
   useTenantOperators,
@@ -1151,6 +1152,32 @@ function EmptyState({ icon: Icon, title, desc }: { icon: typeof Users; title: st
   );
 }
 
+/** Trimmed "First Last" name, or null when the subscriber hasn't provided one. */
+const subscriberName = (s: SubscriberItem): string | null => {
+  const name = `${s.firstName || ""} ${s.lastName || ""}`.trim();
+  return name || null;
+};
+
+/** Identity cell for the subscribers table — never renders blank. */
+function SubscriberNameCell({ s, phone }: { s: SubscriberItem; phone?: string }) {
+  const name = subscriberName(s);
+  const primary = name ?? phone ?? s.email ?? "Unnamed subscriber";
+  const secondary = primary === s.email ? s.subscriberReference : s.email || s.subscriberReference;
+  return (
+    <div className="min-w-0">
+      <p className={`truncate text-sm font-medium text-slate-900 dark:text-white ${name ? "" : "font-mono text-[13px]"}`}>
+        {primary}
+        {!name && phone && (
+          <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 align-middle text-[10px] font-medium text-amber-600 dark:bg-amber-500/10 dark:text-amber-300">
+            No name
+          </span>
+        )}
+      </p>
+      <p className="truncate text-[11px] text-slate-400">{secondary}</p>
+    </div>
+  );
+}
+
 function InfoRow({ icon: Icon, label, children }: { icon: typeof Users; label: string; children: ReactNode }) {
   return (
     <div className="flex items-start gap-3">
@@ -1179,6 +1206,15 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
   // Live queries
   const { data: detailsData } = useSubscriberDetails(tenantId, subscriber.id);
   const { data: msisdns = [], isLoading: msisdnsLoading } = useSubscriberMsisdns(tenantId, subscriber.id);
+  const primaryMsisdn =
+    (msisdns.find((m) => m.primaryNumber && m.status === "ACTIVE") ??
+      msisdns.find((m) => m.primaryNumber) ??
+      msisdns.find((m) => m.status === "ACTIVE") ??
+      msisdns[0])?.msisdn;
+  const displayName = subscriberName(subscriber) ?? primaryMsisdn ?? subscriber.email ?? "Unnamed subscriber";
+  const avatarText = subscriberName(subscriber)
+    ? initialsOf(subscriber.firstName, subscriber.lastName)
+    : (primaryMsisdn ?? "?").replace(/\D/g, "").slice(-2) || "?";
   const { data: consents = [], isLoading: consentsLoading } = useSubscriberConsents(tenantId, subscriber.id);
   const { data: history = [], isLoading: historyLoading } = useSubscriberStatusHistory(tenantId, subscriber.id);
 
@@ -1346,7 +1382,7 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
           <div className="relative flex items-center gap-3.5 px-5 pb-4 pt-5 md:flex-col md:items-start md:gap-4 md:px-6 md:pt-7">
             <div className="relative shrink-0">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-light tracking-wide text-white shadow-[0_14px_28px_-10px_rgba(99,102,241,0.7)] md:h-16 md:w-16 md:text-xl">
-                {initialsOf(subscriber.firstName, subscriber.lastName)}
+                {avatarText}
               </span>
               <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-white dark:bg-[#060A17]">
                 <span className="relative flex h-2.5 w-2.5">
@@ -1358,7 +1394,7 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
 
             <div className="min-w-0 flex-1 md:w-full">
               <h3 id="subscriber-drawer-title" className="truncate text-[17px] font-light leading-tight tracking-tight text-slate-900 dark:text-white">
-                {subscriber.firstName} {subscriber.lastName}
+                {displayName}
               </h3>
               <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{subscriber.email}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1477,7 +1513,7 @@ function SubscriberDetailDrawer({ subscriber, tenantId, operators, onClose }: Su
                       </form>
                     ) : (
                       <div className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">
-                        <InfoRow icon={Users} label="Full name">{subscriber.firstName} {subscriber.lastName}</InfoRow>
+                        <InfoRow icon={Users} label="Full name">{displayName}</InfoRow>
                         <InfoRow icon={Mail} label="Email address">{subscriber.email}</InfoRow>
                         <InfoRow icon={ShieldCheck} label="Onboarding"><OnboardingPill status={subscriber.onboardingStatus} /></InfoRow>
                         <InfoRow icon={Calendar} label="Enrolled">
@@ -1839,6 +1875,13 @@ export default function SubscribersPage() {
   const startIdx = (current - 1) * PAGE_SIZE;
   const rows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
 
+  // Subscribers without a name get their primary MSISDN fetched so the
+  // table never shows a blank identity column.
+  const subscriberPhones = useSubscriberPhones(
+    effectiveTenantId,
+    rows.filter((s) => !subscriberName(s)).map((s) => s.id)
+  );
+
   // Metrics
   const activeCount = useMemo(
     () => subscribers.filter((s) => (s.status || "").toUpperCase() === "ACTIVE").length,
@@ -2130,12 +2173,7 @@ export default function SubscribersPage() {
                           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-white/[0.05] dark:text-indigo-400">
                             <Smartphone className="h-4 w-4" />
                           </span>
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 dark:text-white">
-                              {s.firstName} {s.lastName}
-                            </p>
-                            <p className="text-[11px] text-slate-400">{s.email}</p>
-                          </div>
+                          <SubscriberNameCell s={s} phone={subscriberPhones[s.id]} />
                         </div>
                       </td>
 
