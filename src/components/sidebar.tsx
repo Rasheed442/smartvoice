@@ -26,6 +26,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
       { label: "Operators",    href: "/operators",   icon: "operators"   },
       { label: "Connections",  href: "/connections", icon: "connections" },
       { label: "Products",     href: "/catalogue",   icon: "catalogue"   },
+      { label: "USSD Simulator", href: "/ussd-simulator", icon: "phone" },
     ],
   },
   {
