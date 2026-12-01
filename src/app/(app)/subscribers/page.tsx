@@ -233,7 +233,7 @@ function Select({
 
   const triggerCls =
     variant === "inline"
-      ? "flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-200 dark:hover:bg-white/[0.06]"
+      ? "flex h-9 cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-[12px] font-normal text-slate-400 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-200 dark:hover:bg-white/[0.06]"
       : `${control} flex w-full cursor-pointer items-center justify-between gap-2 px-3 text-left text-xs disabled:opacity-60`;
 
   return (
