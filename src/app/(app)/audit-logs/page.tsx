@@ -43,140 +43,9 @@ export interface AuditLog {
   payload: Record<string, unknown>;
 }
 
-const MOCK_AUDIT_LOGS: AuditLog[] = [
-  {
-    id: "aud_evt_109281",
-    timestamp: "2026-11-22T19:30:15Z",
-    actor: "admin@smartvoice.telemagicgroup.com",
-    actorRole: "Admin",
-    action: "TENANT_STATUS_CHANGED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "8120b8dc-790a-4162-bc69-fc61f8eb6d2f",
-    correlationId: "corr_adm_991823",
-    ipAddress: "197.210.84.12",
-    severity: "SUCCESS",
-    payload: {
-      action: "UPDATE_STATUS",
-      previousStatus: "SUSPENDED",
-      newStatus: "ACTIVE",
-      reason: "Billing reconciliation resolved"
-    }
-  },
-  {
-    id: "aud_evt_109282",
-    timestamp: "2026-11-22T19:25:40Z",
-    actor: "WhatsApp Cloud Webhook",
-    actorRole: "WhatsApp_Webhook",
-    action: "CONSENT_RECORDED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "+2348034518920",
-    correlationId: "corr_wa_8034518920_req1",
-    ipAddress: "157.240.221.35",
-    severity: "SUCCESS",
-    payload: {
-      msisdn: "+2348034518920",
-      channel: "WhatsApp",
-      product: "NameTune",
-      termsVersion: "v1.2-festive",
-      explicitConsent: true,
-      duration: "30 Days",
-      tariffAmount: 500
-    }
-  },
-  {
-    id: "aud_evt_109283",
-    timestamp: "2026-11-22T19:25:44Z",
-    actor: "SDP ParlayX Charging Adapter",
-    actorRole: "SDP_Charging",
-    action: "CHARGE_CONFIRMED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "chg_mtn_991823102",
-    correlationId: "corr_wa_8034518920_req1",
-    ipAddress: "10.42.0.19",
-    severity: "SUCCESS",
-    payload: {
-      amount: 500,
-      currency: "NGN",
-      operator: "MTN Nigeria",
-      idempotencyKey: "idem_nt_8034518920_20261101",
-      sdpResponseCode: "PARLAYX-000",
-      status: "SUCCESS"
-    }
-  },
-  {
-    id: "aud_evt_109284",
-    timestamp: "2026-11-22T19:26:02Z",
-    actor: "Media Synthesis Pipeline",
-    actorRole: "System",
-    action: "MEDIA_INGESTED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "med_job_7721",
-    correlationId: "corr_wa_8034518920_req1",
-    ipAddress: "10.42.1.8",
-    severity: "SUCCESS",
-    payload: {
-      format: "Linear PCM WAV Mono 16kHz",
-      durationSeconds: 30,
-      metadataIngestXml: "sftp://cms.mtn.com.ng/ingest/20261122/metadata_ingest.xml",
-      operatorAssetId: "CRBT_ASSET_998124"
-    }
-  },
-  {
-    id: "aud_evt_109285",
-    timestamp: "2026-11-22T19:26:15Z",
-    actor: "CRBT Provisioning Worker",
-    actorRole: "System",
-    action: "CRBT_PROVISIONED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "+2348034518920",
-    correlationId: "corr_wa_8034518920_req1",
-    ipAddress: "10.42.1.12",
-    severity: "SUCCESS",
-    payload: {
-      operator: "MTN Nigeria",
-      operatorAssetId: "CRBT_ASSET_998124",
-      serviceCode: "NAMETUNE_MTH",
-      provisionalStatus: "ACTIVE"
-    }
-  },
-  {
-    id: "aud_evt_109286",
-    timestamp: "2026-11-22T19:15:00Z",
-    actor: "BdayHype Expiry Scheduler",
-    actorRole: "System",
-    action: "BDAYHYPE_RESTORED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "+2348093321109",
-    correlationId: "corr_sched_expiry_bh9",
-    ipAddress: "10.42.0.4",
-    severity: "SUCCESS",
-    payload: {
-      celebrantLine: "+2348093321109",
-      passDuration: "24 Hours",
-      fallbackProfileRestored: "prof_def_8821",
-      businessRuleChecked: "BR-007"
-    }
-  },
-  {
-    id: "aud_evt_109287",
-    timestamp: "2026-11-22T19:05:10Z",
-    actor: "SDP ParlayX Charging Adapter",
-    actorRole: "SDP_Charging",
-    action: "CHARGE_FAILED",
-    tenantCode: "TELEMAGIC",
-    resourceId: "chg_mtn_fail_9901",
-    correlationId: "corr_ussd_7038812290_fail",
-    ipAddress: "10.42.0.19",
-    severity: "FAILURE",
-    payload: {
-      amount: 1500,
-      operator: "MTN Nigeria",
-      sdpErrorCode: "SVC0001",
-      sdpErrorMessage: "Insufficient subscriber balance",
-      actionTaken: "Provisioning Aborted (BR-009)"
-    }
-  }
-];
+// TODO: wire to the audit-trail API — the Postman collection exposes no
+// audit/events endpoint yet, so this page has no live data source.
+const auditLogs: AuditLog[] = [];
 
 const PAGE_SIZE = 8;
 const mono = "font-mono";
@@ -507,7 +376,7 @@ export default function AuditLogsPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return MOCK_AUDIT_LOGS.filter((log) => {
+    return auditLogs.filter((log) => {
       if (severityFilter !== "ALL" && log.severity !== severityFilter) return false;
       if (actionFilter !== "ALL" && log.action !== actionFilter) return false;
       if (!q) return true;
@@ -606,8 +475,8 @@ export default function AuditLogsPage() {
                 <FileText className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">1,489,200</p>
-            <p className="mt-3 font-light text-[11px] text-slate-400">Stored in immutable archive</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">—</p>
+            <p className="mt-3 font-light text-[11px] text-slate-400">Audit feed not connected</p>
           </div>
 
           <div className={`p-3 ${card}`}>
@@ -617,8 +486,8 @@ export default function AuditLogsPage() {
                 <Shield className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">842,120</p>
-            <p className="mt-3 font-light text-[11px] font-light text-teal-500">100% compliant with BR-002</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">—</p>
+            <p className="mt-3 font-light text-[11px] text-slate-400">Requires audit API</p>
           </div>
 
           <div className={`p-3   ${card}`}>
@@ -628,8 +497,8 @@ export default function AuditLogsPage() {
                 <CheckCircle2 className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">512,400</p>
-            <p className="mt-3 font-light text-[11px] text-slate-400">SDP transaction reconciliations</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">—</p>
+            <p className="mt-3 font-light text-[11px] text-slate-400">Requires audit API</p>
           </div>
 
           <div className={`p-3 ${card}`}>
@@ -639,8 +508,8 @@ export default function AuditLogsPage() {
                 <ShieldAlert className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">1,280</p>
-            <p className="mt-3 font-light text-[11px] text-slate-400">Admin credentials & policy changes</p>
+            <p className="mt-2 text-2xl font-light text-slate-900 dark:text-white">—</p>
+            <p className="mt-3 font-light text-[11px] text-slate-400">Requires audit API</p>
           </div>
         </div>
 
