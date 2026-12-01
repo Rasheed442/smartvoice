@@ -503,7 +503,13 @@ export function useAllSubscriptions(tenants: { id: string }[] | undefined) {
     ),
   });
 
-  const isLoading = tenantQueries.some((q) => q.isLoading) || subscriberQueries.some((q) => q.isLoading);
+  // tenants === undefined means the tenant list itself hasn't resolved yet —
+  // without this guard the empty queries array reports isLoading=false and the
+  // page flashes "No subscriptions found" before data arrives.
+  const isLoading =
+    tenants === undefined ||
+    tenantQueries.some((q) => q.isLoading) ||
+    subscriberQueries.some((q) => q.isLoading);
 
   const subscriptions = subscriberQueries.flatMap((q) => q.data ?? []);
 

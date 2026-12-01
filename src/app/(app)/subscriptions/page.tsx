@@ -215,7 +215,7 @@ function SelectMenu({
         <span className="min-w-0 flex-1">
           {selected ? (
             <>
-              <span className="block truncate text-[13px] font-medium text-slate-800 dark:text-slate-100">{selected.label}</span>
+              <span className="block truncate text-[13px] font-normal text-slate-700 dark:text-slate-200">{selected.label}</span>
               {selected.hint && <span className={`block truncate text-[10.5px] text-slate-400 ${mono}`}>{selected.hint}</span>}
             </>
           ) : (
@@ -244,7 +244,7 @@ function SelectMenu({
                   className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${active ? "bg-indigo-50 dark:bg-indigo-500/10" : "hover:bg-slate-50 dark:hover:bg-white/[0.04]"}`}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-[13px] ${active ? "font-medium text-indigo-600 dark:text-indigo-300" : "text-slate-700 dark:text-slate-200"}`}>{o.label}</span>
+                    <span className={`block truncate text-[13px] cursor-pointer ${active ? "text-indigo-600 dark:text-indigo-300" : "text-slate-700 dark:text-slate-200"}`}>{o.label}</span>
                     {o.hint && <span className={`block truncate text-[10.5px] text-slate-400 ${mono}`}>{o.hint}</span>}
                   </span>
                   {active && <Check className="h-4 w-4 shrink-0 text-indigo-500" />}
@@ -739,7 +739,7 @@ export default function SubscriptionsPage() {
             <h2 className="mt-2 text-[26px] font-light tracking-tight text-slate-900 dark:text-white">
               Subscription <span className="text-indigo-600 dark:text-indigo-400">Management</span>
             </h2>
-            <p className="mt-1 max-w-[64ch] text-[14px] font-light text-slate-500 dark:text-slate-400">
+            <p className="mt-1 max-w-[64ch] text-[13px] font-light text-slate-500 dark:text-slate-400">
               Monitor active service passes, recurring subscriber debits, and consent audit logs (CHG-FR-001/007).
             </p>
           </div>
