@@ -1,31 +1,38 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  activateSubscription,
   addSubscriberMsisdn,
   captureSubscriberConsent,
   changePrimaryMsisdn,
+  createSubscription,
   deactivateMsisdn,
   deactivateSubscriber,
   getSubscriber,
   getSubscriberConsents,
   getSubscriberMsisdns,
+  getSubscriberSubscriptions,
   getSubscribers,
   getSubscriberStatusHistory,
   getTenantOperators,
   reactivateSubscriber,
   registerSubscriber,
   requestOtp,
+  submitContent,
   suspendSubscriber,
   updateSubscriberDetails,
   updateSubscriberProfile,
   verifyOtp,
 } from "@/api/subscribers";
 import type {
+  ActivateSubscriptionPayload,
   AddMSISDNPayload,
   CaptureConsentPayload,
+  CreateSubscriptionPayload,
   OtpRequestPayload,
   OtpVerifyPayload,
   RegisterSubscriberPayload,
   StatusChangePayload,
+  SubmitContentPayload,
   UpdateSubscriberDetailsPayload,
   UpdateSubscriberProfilePayload,
 } from "@/types/subscriber";
@@ -42,6 +49,8 @@ export const subscriberKeys = {
     [...subscriberKeys.detail(tenantId, id), "consents"] as const,
   history: (tenantId: string, id: string) =>
     [...subscriberKeys.detail(tenantId, id), "history"] as const,
+  subscriptions: (tenantId: string, id: string) =>
+    [...subscriberKeys.detail(tenantId, id), "subscriptions"] as const,
   operators: (tenantId: string) => [...subscriberKeys.all, "operators", tenantId] as const,
 };
 
@@ -128,6 +137,14 @@ export function useSubscriberStatusHistory(tenantId?: string, subscriberId?: str
   return useQuery({
     queryKey: subscriberKeys.history(tenantId || "", subscriberId || ""),
     queryFn: () => getSubscriberStatusHistory(tenantId!, subscriberId!),
+    enabled: Boolean(tenantId && subscriberId),
+  });
+}
+
+export function useSubscriberSubscriptions(tenantId?: string, subscriberId?: string) {
+  return useQuery({
+    queryKey: subscriberKeys.subscriptions(tenantId || "", subscriberId || ""),
+    queryFn: () => getSubscriberSubscriptions(tenantId!, subscriberId!),
     enabled: Boolean(tenantId && subscriberId),
   });
 }
@@ -393,5 +410,103 @@ export function useVerifyOtp() {
       });
     },
   });
+}
+
+/* Subscription Mutations */
+
+export function useCreateSubscription() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      tenantId,
+      subscriberId,
+      payload,
+    }: {
+      tenantId: string;
+      subscriberId: string;
+      payload: CreateSubscriptionPayload;
+    }) => createSubscription(tenantId, subscriberId, payload),
+    onSuccess: (_, { tenantId, subscriberId }) => {
+      queryClient.invalidateQueries({
+        queryKey: subscriberKeys.subscriptions(tenantId, subscriberId),
+      });
+    },
+  });
+}
+
+export function useActivateSubscription() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      tenantId,
+      subscriberId,
+      subscriptionId,
+      payload,
+    }: {
+      tenantId: string;
+      subscriberId: string;
+      subscriptionId: string;
+      payload: ActivateSubscriptionPayload;
+    }) => activateSubscription(tenantId, subscriberId, subscriptionId, payload),
+    onSuccess: (_, { tenantId, subscriberId }) => {
+      queryClient.invalidateQueries({
+        queryKey: subscriberKeys.subscriptions(tenantId, subscriberId),
+      });
+    },
+  });
+}
+
+export function useSubmitContent() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      tenantId,
+      subscriberId,
+      subscriptionId,
+      payload,
+    }: {
+      tenantId: string;
+      subscriberId: string;
+      subscriptionId: string;
+      payload: SubmitContentPayload;
+    }) => submitContent(tenantId, subscriberId, subscriptionId, payload),
+    onSuccess: (_, { tenantId, subscriberId }) => {
+      queryClient.invalidateQueries({
+        queryKey: subscriberKeys.subscriptions(tenantId, subscriberId),
+      });
+    },
+  });
+}
+
+/**
+ * Fetch all subscriptions across all tenants and subscribers.
+ * The API only exposes per-subscriber subscription endpoints, so we aggregate.
+ */
+export function useAllSubscriptions(tenants: { id: string }[] | undefined) {
+  const tenantQueries = useQueries({
+    queries: (tenants ?? []).map((t) => ({
+      queryKey: subscriberKeys.list(t.id),
+      queryFn: () => getSubscribers(t.id),
+    })),
+  });
+
+  const subscriberQueries = useQueries({
+    queries: tenantQueries.flatMap((tq, ti) =>
+      (tq.data ?? []).map((sub) => ({
+        queryKey: subscriberKeys.subscriptions((tenants ?? [])[ti]?.id || "", sub.id),
+        queryFn: () => getSubscriberSubscriptions((tenants ?? [])[ti]?.id || "", sub.id),
+        enabled: Boolean((tenants ?? [])[ti]?.id && sub.id),
+      }))
+    ),
+  });
+
+  const isLoading = tenantQueries.some((q) => q.isLoading) || subscriberQueries.some((q) => q.isLoading);
+
+  const subscriptions = subscriberQueries.flatMap((q) => q.data ?? []);
+
+  return { subscriptions, isLoading };
 }
 

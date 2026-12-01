@@ -150,3 +150,40 @@ export interface OtpVerifyPayload {
   otp: string;
 }
 
+/* Subscription Management */
+
+export interface Subscription {
+  id: string;
+  tenantId: string;
+  subscriberId: string;
+  tenantOperatorId: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  status: "ACTIVE" | "PENDING" | "EXPIRED" | "FAILED" | "CANCELLED" | string;
+  subscriptionSource: string;
+  startedAt: string;
+  expiresAt: string;
+  cancelledAt: string | null;
+  externalSubscriptionReference: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateSubscriptionPayload {
+  productId: string;
+  tenantOperatorId: string;
+  subscriptionSource: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ActivateSubscriptionPayload {
+  expiresAt: string;
+  externalSubscriptionReference: string;
+}
+
+export interface SubmitContentPayload {
+  audioAssetId: string;
+}
+

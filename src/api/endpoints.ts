@@ -45,6 +45,12 @@ export const ENDPOINTS = {
       `/tenants/${tenantId}/subscribers/${subscriberId}/status-history`,
     subscriberSubscriptions: (tenantId: string, subscriberId: string) =>
       `/tenants/${tenantId}/subscribers/${subscriberId}/subscriptions`,
+    subscriberSubscriptionById: (tenantId: string, subscriberId: string, subscriptionId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/subscriptions/${subscriptionId}`,
+    subscriberSubscriptionActivate: (tenantId: string, subscriberId: string, subscriptionId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/subscriptions/${subscriptionId}/activate`,
+    subscriberSubscriptionContentSubmissions: (tenantId: string, subscriberId: string, subscriptionId: string) =>
+      `/tenants/${tenantId}/subscribers/${subscriberId}/subscriptions/${subscriptionId}/content-submissions`,
   },
   operators: {
     base: "/operators",

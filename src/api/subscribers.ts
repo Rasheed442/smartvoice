@@ -2,20 +2,24 @@ import { apiClient } from "./client";
 import { ENDPOINTS } from "./endpoints";
 import type { ApiResponse } from "@/types/api";
 import type {
+  ActivateSubscriptionPayload,
   AddMSISDNPayload,
   CaptureConsentPayload,
+  CreateSubscriptionPayload,
   OtpChallengeData,
   OtpRequestPayload,
   OtpVerifyPayload,
   OtpVerifyResult,
   RegisterSubscriberPayload,
   StatusChangePayload,
+  SubmitContentPayload,
   SubscriberConsent,
   SubscriberDetailsData,
   SubscriberItem,
   SubscriberMSISDN,
   SubscriberProfileData,
   SubscriberStatusHistory,
+  Subscription,
   TenantOperator,
   UpdateSubscriberDetailsPayload,
   UpdateSubscriberProfilePayload,
@@ -246,6 +250,66 @@ export async function verifyOtp(
 ): Promise<OtpVerifyResult> {
   const response = await apiClient<ApiResponse<OtpVerifyResult>>(
     ENDPOINTS.tenants.subscriberOtpVerify(tenantId, subscriberId),
+    {
+      method: "POST",
+      body: payload,
+    }
+  );
+  return response.data;
+}
+
+/* Subscription Management */
+
+export async function getSubscriberSubscriptions(
+  tenantId: string,
+  subscriberId: string
+): Promise<Subscription[]> {
+  const response = await apiClient<ApiResponse<Subscription[]>>(
+    ENDPOINTS.tenants.subscriberSubscriptions(tenantId, subscriberId),
+    { method: "GET" }
+  );
+  return response.data || [];
+}
+
+export async function createSubscription(
+  tenantId: string,
+  subscriberId: string,
+  payload: CreateSubscriptionPayload
+): Promise<Subscription> {
+  const response = await apiClient<ApiResponse<Subscription>>(
+    ENDPOINTS.tenants.subscriberSubscriptions(tenantId, subscriberId),
+    {
+      method: "POST",
+      body: payload,
+    }
+  );
+  return response.data;
+}
+
+export async function activateSubscription(
+  tenantId: string,
+  subscriberId: string,
+  subscriptionId: string,
+  payload: ActivateSubscriptionPayload
+): Promise<Subscription> {
+  const response = await apiClient<ApiResponse<Subscription>>(
+    ENDPOINTS.tenants.subscriberSubscriptionActivate(tenantId, subscriberId, subscriptionId),
+    {
+      method: "PUT",
+      body: payload,
+    }
+  );
+  return response.data;
+}
+
+export async function submitContent(
+  tenantId: string,
+  subscriberId: string,
+  subscriptionId: string,
+  payload: SubmitContentPayload
+): Promise<unknown> {
+  const response = await apiClient<ApiResponse<unknown>>(
+    ENDPOINTS.tenants.subscriberSubscriptionContentSubmissions(tenantId, subscriberId, subscriptionId),
     {
       method: "POST",
       body: payload,
