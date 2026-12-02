@@ -12,6 +12,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import {
   AlertCircle, AlertTriangle, ArrowUpDown, AudioLines, Calendar, Check, CheckCircle2, ChevronDown,
   ChevronLeft, ChevronRight, Clock, Copy, Download, FileText, Loader2, MoreHorizontal, Music2, Pause,
@@ -188,32 +189,65 @@ function StatusChip({ status, progress }: { status: JobStatus; progress?: number
 
 function Dropdown({ label, value, options, onChange, className = "" }: { label: string; value: string; options: string[]; onChange: (v: string) => void; className?: string }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+
   useEffect(() => {
     if (!open) return;
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const down = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node) && !triggerRef.current?.contains(e.target as Node)) setOpen(false);
+    };
     const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [open]);
+
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
+  useEffect(() => {
+    if (!open || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    setCoords({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+  }, [open]);
+
   const active = value !== options[0];
   return (
-    <div ref={ref} className={`relative ${className}`}>
-      <button type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`flex h-10 w-full items-center justify-between gap-2 rounded-full border px-4 text-[13px] transition-colors ${focus} ${active ? "border-transparent font-medium" : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--mute)]/40"}`} style={active ? { background: soft("--accent", 14), color: "var(--accent)" } : undefined}>
+    <div className={`relative ${className}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`flex h-10 w-full items-center justify-between gap-2 rounded-full border px-4 text-[13px] transition-colors ${focus} ${active ? "border-transparent font-medium" : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--mute)]/40"}`}
+        style={active ? { background: soft("--accent", 14), color: "var(--accent)" } : undefined}
+      >
         <span className="truncate">{value}</span>
         <ChevronDown className={`h-4 w-4 shrink-0 opacity-60 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
-        <ul role="listbox" aria-label={label} className="cj-pop absolute left-0 top-full z-40 mt-2 w-max min-w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-1.5 shadow-[0_24px_48px_-20px_rgba(20,22,40,0.28)]">
-          {options.map((o) => (
-            <li key={o} role="option" aria-selected={o === value}>
-              <button type="button" onClick={() => { onChange(o); setOpen(false); }} className={`flex h-9 w-full items-center justify-between gap-6 rounded-xl px-3 text-left text-[13px] transition-colors hover:bg-[var(--soft)] ${o === value ? "font-medium text-[var(--accent)]" : ""}`}>
-                {o}{o === value && <Check className="h-4 w-4" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {open &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-50" onClick={() => setOpen(false)} aria-hidden="true" />
+            <ul
+              ref={menuRef}
+              role="listbox"
+              aria-label={label}
+              className="cj cj-pop fixed z-[60] mt-2 min-w-[180px] rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-1.5 shadow-[0_24px_48px_-20px_rgba(20,22,40,0.28)]"
+              style={{ top: coords.top, left: coords.left, minWidth: coords.width }}
+            >
+              {options.map((o) => (
+                <li key={o} role="option" aria-selected={o === value}>
+                  <button type="button" onClick={() => { onChange(o); setOpen(false); }} className={`flex h-9 w-full items-center justify-between gap-6 rounded-xl px-3 text-left text-[13px] transition-colors hover:bg-[var(--soft)] ${o === value ? "font-medium text-[var(--accent)]" : ""}`}>
+                    {o}{o === value && <Check className="h-4 w-4" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>,
+          document.body
+        )}
     </div>
   );
 }
@@ -251,7 +285,6 @@ export default function CompositionJobsPage() {
   const [copiedId, setCopiedId] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [play, setPlay] = useState<{ id: string; p: number; dur: number } | null>(null);
-  const [tick, setTick] = useState(0);
   const [spin, setSpin] = useState(false);
   const [toast, setToast] = useState("");
   const [hoverKey, setHoverKey] = useState<string | null>(null);
@@ -337,7 +370,7 @@ export default function CompositionJobsPage() {
   const dirty = status !== "All Statuses" || product !== "All Products" || style !== "All Music Styles" || reason !== "All Reasons" || search !== "";
   const playing = play ? jobs.find((j) => j.id === play.id) : undefined;
 
-  const bump = () => { setPage(1); setSel(new Set()); setTick((t) => t + 1); };
+  const bump = () => { setPage(1); setSel(new Set()); };
   const pick = (set: (v: string) => void) => (v: string) => { set(v); bump(); };
   const reset = () => { setSearch(""); setStatus("All Statuses"); setProduct("All Products"); setStyle("All Music Styles"); setReason("All Reasons"); bump(); };
   const copyId = async (id: string) => { try { await navigator.clipboard.writeText(id); setCopiedId(id); say("Job ID copied"); window.setTimeout(() => setCopiedId(""), 1400); } catch { setCopiedId(""); } };
@@ -545,7 +578,7 @@ export default function CompositionJobsPage() {
             <span className="text-right">Actions</span>
           </div>
 
-          <div key={tick}>
+          <div>
             {groups.map(([day, list]) => (
               <div key={day} className="mb-5">
                 <div className="mb-1.5 flex items-baseline gap-2 px-2.5">
@@ -640,12 +673,12 @@ export default function CompositionJobsPage() {
             <footer className="flex flex-wrap items-center justify-between gap-3 px-3 pt-2 text-[13px] text-[var(--mute)]">
               <p>Showing <b className="font-medium text-[var(--ink)]">{(cur - 1) * pageSize + 1}–{Math.min(cur * pageSize, filtered.length)}</b> of <b className="font-medium text-[var(--ink)]">{filtered.length}</b> jobs</p>
               <div className="flex items-center gap-1.5">
-                <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => { setPage(cur - 1); setTick((t) => t + 1); }} className={`grid h-9 w-9 place-items-center rounded-full border border-[var(--line)] bg-[var(--paper)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${focus}`}><ChevronLeft className="h-4 w-4" /></button>
+                <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => { setPage(cur - 1) }} className={`grid h-9 w-9 place-items-center rounded-full border border-[var(--line)] bg-[var(--paper)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${focus}`}><ChevronLeft className="h-4 w-4" /></button>
                 {Array.from({ length: Math.min(5, totalPages) }, (_, k) => Math.max(1, Math.min(cur - 2, totalPages - 4)) + k).map((p) => (
-                  <button key={p} type="button" aria-current={p === cur ? "page" : undefined} onClick={() => { setPage(p); setTick((t) => t + 1); }} className={`h-9 min-w-9 rounded-full px-3 text-[13px] font-medium tabular-nums transition ${focus} ${p === cur ? "bg-indigo-600 text-white shadow-[0_6px_14px_-6px_rgba(79,70,229,0.8)]" : "hover:bg-[var(--paper)] hover:text-[var(--ink)]"}`}>{p}</button>
+                  <button key={p} type="button" aria-current={p === cur ? "page" : undefined} onClick={() => { setPage(p) }} className={`h-9 min-w-9 rounded-full px-3 text-[13px] font-medium tabular-nums transition ${focus} ${p === cur ? "bg-indigo-600 text-white shadow-[0_6px_14px_-6px_rgba(79,70,229,0.8)]" : "hover:bg-[var(--paper)] hover:text-[var(--ink)]"}`}>{p}</button>
                 ))}
-                <button type="button" aria-label="Next page" disabled={cur >= totalPages} onClick={() => { setPage(cur + 1); setTick((t) => t + 1); }} className={`grid h-9 w-9 place-items-center rounded-full border border-[var(--line)] bg-[var(--paper)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${focus}`}><ChevronRight className="h-4 w-4" /></button>
-                <Dropdown label="Rows per page" value={`${pageSize} / page`} options={["10 / page", "20 / page", "50 / page"]} onChange={(v) => { setPageSize(parseInt(v)); setPage(1); setTick((t) => t + 1); }} className="ml-2 w-[124px]" />
+                <button type="button" aria-label="Next page" disabled={cur >= totalPages} onClick={() => { setPage(cur + 1) }} className={`grid h-9 w-9 place-items-center rounded-full border border-[var(--line)] bg-[var(--paper)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${focus}`}><ChevronRight className="h-4 w-4" /></button>
+                <Dropdown label="Rows per page" value={`${pageSize} / page`} options={["10 / page", "20 / page", "50 / page"]} onChange={(v) => { setPageSize(parseInt(v)); setPage(1) }} className="ml-2 w-[124px]" />
               </div>
             </footer>
           )}

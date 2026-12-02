@@ -55,7 +55,8 @@ import {
 
 import { MusicLoader } from "@/components/MusicLoader";
 import { useToast } from "@/components/toast";
-import { useCompositionSummary } from "@/hooks/use-audio-composition";
+import { useCompositionJobs, useCompositionSummary } from "@/hooks/use-audio-composition";
+import type { CompositionJob as ApiCompositionJob } from "@/types/audio-composition";
 
 /* ────────────────────────────── Routes: point these at your real paths ────────────────────────────── */
 
@@ -147,20 +148,40 @@ const JOBS: Job[] = [
 ];
 
 interface Day { label: string; completed: number; processing: number; failed: number }
-const END_DAY = Date.parse("2026-11-27T00:00:00Z");
 const dayLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/* Last 7 days come from JOBS; older days are sample history so 14D / 30D have something to show */
-function dailySeries(days: number): Day[] {
+const toJobStatus = (s: string): JobStatus =>
+  s === "COMPLETED" ? "COMPLETED" : s === "FAILED" ? "FAILED" : s === "CANCELLED" ? "CANCELLED" : "PROCESSING";
+
+const TERMINAL = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
+
+const toUiJob = (j: ApiCompositionJob): Job => {
+  const params = j.compositionParameters;
+  return {
+    id: j.id,
+    product: j.productCode || "—",
+    reason: j.generationReason,
+    trackCode: params?.musicTrackCode || j.musicTrackId || "—",
+    duration: params?.compositionDurationMs ? params.compositionDurationMs / 1000 : 0,
+    status: toJobStatus(j.status),
+    progress: TERMINAL.has(j.status) ? undefined : j.progressPercentage,
+    created: j.createdAt,
+    completed: j.completedAt,
+  };
+};
+
+function dailySeries(days: number, jobs: Job[]): Day[] {
+  const end = Date.now();
   return Array.from({ length: days }, (_, i) => {
-    const d = new Date(END_DAY - (days - 1 - i) * 86_400_000);
+    const d = new Date(end - (days - 1 - i) * 86_400_000);
     const key = d.toISOString().slice(0, 10);
-    const label = dayLabel.format(d);
-    if (i >= days - 7) {
-      const js = JOBS.filter((j) => j.created.startsWith(key));
-      return { label, completed: js.filter((j) => j.status === "COMPLETED").length, processing: js.filter((j) => j.status === "PROCESSING").length, failed: js.filter((j) => j.status === "FAILED").length };
-    }
-    return { label, completed: 1 + ((i * 7) % 4), processing: 0, failed: i % 6 === 0 ? 1 : 0 };
+    const js = jobs.filter((j) => j.created.startsWith(key));
+    return {
+      label: dayLabel.format(d),
+      completed: js.filter((j) => j.status === "COMPLETED").length,
+      processing: js.filter((j) => j.status === "PROCESSING").length,
+      failed: js.filter((j) => j.status === "FAILED").length,
+    };
   });
 }
 
@@ -218,16 +239,12 @@ function useCountUp(target: number, duration = 900) {
   const [value, setValue] = useState(0);
   const prev = useRef(0);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setValue(target);
-      prev.current = target;
-      return;
-    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const from = prev.current;
     const start = performance.now();
     let raf = 0;
     const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / duration);
+      const p = reduced ? 1 : Math.min(1, (t - start) / duration);
       setValue(Math.round(from + (target - from) * (1 - Math.pow(1 - p, 3))));
       if (p < 1) raf = requestAnimationFrame(tick);
       else prev.current = target;
@@ -684,10 +701,17 @@ export function CompositionOverviewPage() {
   const router = useRouter();
   const [range, setRange] = useState<7 | 14 | 30>(7);
   const { data: summary, isLoading, error } = useCompositionSummary();
+  const jobsQuery = useCompositionJobs({ size: 100, sort: "createdAt,desc" });
   const [checked, setChecked] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const data = useMemo(() => dailySeries(range), [range]);
+  const jobs = useMemo(() => {
+    const d = jobsQuery.data;
+    const list = Array.isArray(d) ? d : d?.content ?? [];
+    return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(toUiJob);
+  }, [jobsQuery.data]);
+
+  const data = useMemo(() => dailySeries(range, jobs), [range, jobs]);
 
   const stats = useMemo(() => {
     if (!summary) return { total: 0, processing: 0, completed: 0, failed: 0, avg: 0 };
@@ -700,9 +724,7 @@ export function CompositionOverviewPage() {
     };
   }, [summary]);
   const pct = (n: number) => `${Math.round((n / Math.max(1, stats.total)) * 100)}% of total`;
-  // Note: Recent jobs list requires a jobs list endpoint (not available in API)
-  // For now, show empty state
-  const recent: any[] = [];
+  const recent = jobs.slice(0, 8);
 
   const services = [
     ["Composition Service", summary?.enabled ? "Online" : "Offline"],
@@ -831,7 +853,14 @@ export function CompositionOverviewPage() {
               <th className={`${th} pl-5`}><span className="sr-only">Play</span></th><th className={th}>Job ID</th><th className={th}>Reason</th><th className={th}>Music track</th><th className={th}>Duration</th><th className={th}>Status</th><th className={th}>Created at</th><th className={th}>Completed at</th><th className={`${th} pr-5 text-right`}>Output</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-              {recent.length === 0 && (
+              {jobsQuery.isLoading && (
+                <tr>
+                  <td colSpan={9} className="px-5 py-10">
+                    <MusicLoader label="" />
+                  </td>
+                </tr>
+              )}
+              {!jobsQuery.isLoading && recent.length === 0 && (
                 <tr>
                   <td colSpan={9} className="px-5 py-14 text-center">
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-300">

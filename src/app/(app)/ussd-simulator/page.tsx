@@ -351,8 +351,8 @@ export default function UssdSimulatorPage() {
           {/* ── Phone ── */}
           <div className={`flex flex-col overflow-hidden p-6 ${card}`}>
             <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-white">
-                <PhoneCall className="h-4 w-4 text-indigo-500" /> Live session
+              <h3 className="flex items-center gap-2 text-base font-medium text-slate-5s00 dark:text-white">
+                <PhoneCall className="h-4 w-4 text-indigo-500" /> Live Session
               </h3>
               <div className="flex items-center gap-2 text-[11px] text-slate-400">
                 <span className={`h-2 w-2 rounded-full ${sessionActive ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />
