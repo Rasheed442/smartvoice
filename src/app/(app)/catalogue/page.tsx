@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Building2,
-  Check,
   CheckCircle2,
-  ChevronDown,
   Layers,
   Loader2,
   PackageOpen,
@@ -19,7 +17,7 @@ import {
 } from "lucide-react";
 
 import { useTenants } from "@/hooks/use-tenants";
-import { useTenantOperators } from "@/hooks/use-operators";
+import { useConfigureOperatorCapability, useTenantOperators } from "@/hooks/use-operators";
 import {
   useAssignProductToOperator,
   useProductCapabilityRequirements,
@@ -28,6 +26,7 @@ import {
   useTenantOperatorAssignedProducts,
 } from "@/hooks/use-products";
 import { MusicLoader } from "@/components/MusicLoader";
+import { PlanDropdown } from "@/components/plan-dropdown";
 import { useToast } from "@/components/toast";
 import type { Product, TenantOperatorProduct } from "@/types/product";
 
@@ -66,150 +65,6 @@ function getProductVisual(productCode: string, category: string): { icon: IconKe
 function formatCategoryLabel(cat: string): string {
   if (!cat) return "General";
   return cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase().replace(/_/g, " ");
-}
-
-/* ────────────────────────────── Custom Dropdown (lucide-react) ────────────────────────────── */
-
-type DropdownOption = { value: string; label: string };
-
-function Dropdown({
-  id,
-  value,
-  onChange,
-  options,
-  placeholder = "Select…",
-  disabled = false,
-  icon,
-  triggerClassName = "h-10 w-full",
-  ariaLabel,
-}: {
-  id?: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: DropdownOption[];
-  placeholder?: string;
-  disabled?: boolean;
-  icon?: ReactNode;
-  triggerClassName?: string;
-  ariaLabel?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const listId = useId();
-
-  const selected = options.find((o) => o.value === value);
-
-  const openList = () => {
-    if (disabled || options.length === 0) return;
-    setActive(Math.max(options.findIndex((o) => o.value === value), 0));
-    setOpen(true);
-  };
-
-  const choose = (o: DropdownOption) => {
-    onChange(o.value);
-    setOpen(false);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  useEffect(() => {
-    if (open) listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [open, active]);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (disabled) return;
-    if (!open) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        openList();
-      }
-      return;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActive((i) => Math.min(i + 1, options.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (options[active]) choose(options[active]);
-    } else if (e.key === "Tab") {
-      setOpen(false);
-    }
-  };
-
-  return (
-    <div ref={rootRef} className="relative" onKeyDown={onKeyDown}>
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        disabled={disabled}
-        onClick={() => (open ? setOpen(false) : openList())}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-label={ariaLabel}
-        className={`${triggerClassName} flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 text-left text-xs font-medium text-slate-700 outline-none transition-colors hover:border-slate-300 focus:border-violet-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-200 dark:hover:border-white/15`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {icon && <span className="shrink-0">{icon}</span>}
-          <span className={`truncate ${selected ? "" : "font-normal text-slate-400 dark:text-slate-500"}`}>
-            {selected?.label ?? placeholder}
-          </span>
-        </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-
-      {open && (
-        <ul
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          className="absolute left-0 top-full z-40 mt-1.5 max-h-64 min-w-full w-max max-w-xs overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_20px_40px_-12px_rgba(15,23,42,0.3)] dark:border-white/[0.08] dark:bg-[#060A17]"
-        >
-          {options.map((o, i) => (
-            <li
-              key={o.value}
-              role="option"
-              aria-selected={o.value === value}
-              data-active={i === active}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(o)}
-              className={
-                "flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs transition-colors duration-150 " +
-                (i === active
-                  ? "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
-                  : "text-slate-600 dark:text-slate-300")
-              }
-            >
-              <span className="truncate">{o.label}</span>
-              {o.value === value && <Check className="h-3.5 w-3.5 shrink-0 text-violet-600 dark:text-violet-300" />}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
 
 /* ────────────────────────────── Icons ────────────────────────────── */
@@ -571,6 +426,7 @@ function AssignProductModal({
   const [error, setError] = useState<string | null>(null);
 
   const assignMutation = useAssignProductToOperator();
+  const configureCapabilityMutation = useConfigureOperatorCapability();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -599,6 +455,38 @@ function AssignProductModal({
     setError(null);
 
     try {
+      // Automatically configure any missing required operator capabilities before assigning
+      if (availability && !availability.available && availability.missingCapabilities.length > 0) {
+        for (const capCode of availability.missingCapabilities) {
+          const capConfig: Record<string, unknown> = { environment };
+          if (capCode === "CHARGING") {
+            capConfig.currency = "NGN";
+            capConfig.chargingModel = "PREPAID";
+          } else if (capCode === "CRBT_PROVISIONING") {
+            capConfig.supportsExpiry = true;
+            capConfig.supportsActivation = true;
+            capConfig.supportsDeactivation = true;
+          } else if (capCode === "USSD") {
+            capConfig.protocol = "HTTP";
+            capConfig.maxConcurrentSessions = 1000;
+            capConfig.sessionTimeoutSeconds = 120;
+          } else if (capCode === "SMS") {
+            capConfig.provider = "SIMULATED_SMS";
+            capConfig.deliveryReceiptEnabled = true;
+          }
+
+          await configureCapabilityMutation.mutateAsync({
+            tenantId: effectiveTenantId,
+            operatorTenantId: effectiveTenantOperatorId,
+            capability: capCode,
+            payload: {
+              enabled: true,
+              configuration: capConfig,
+            },
+          });
+        }
+      }
+
       await assignMutation.mutateAsync({
         tenantId: effectiveTenantId,
         tenantOperatorId: effectiveTenantOperatorId,
@@ -675,13 +563,13 @@ function AssignProductModal({
                 <label htmlFor="assign-tenant" className="mb-1.5 block font-medium text-slate-700 dark:text-slate-300">
                   Tenant *
                 </label>
-                <Dropdown
+                <PlanDropdown
                   id="assign-tenant"
                   value={effectiveTenantId}
                   onChange={setSelectedTenantId}
                   options={tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.tenantCode})` }))}
                   placeholder="Select tenant"
-                  disabled={assignMutation.isPending}
+                  disabled={assignMutation.isPending || configureCapabilityMutation.isPending}
                 />
               </div>
 
@@ -694,7 +582,7 @@ function AssignProductModal({
                     <Loader2 className="h-4 w-4 animate-spin" /> Loading operators…
                   </div>
                 ) : (
-                  <Dropdown
+                  <PlanDropdown
                     id="assign-operator"
                     value={effectiveTenantOperatorId}
                     onChange={setSelectedOperatorId}
@@ -703,7 +591,7 @@ function AssignProductModal({
                       label: `${op.operatorName} (${op.operatorCode})`,
                     }))}
                     placeholder="No operators assigned"
-                    disabled={assignMutation.isPending || tenantOperators.length === 0}
+                    disabled={assignMutation.isPending || configureCapabilityMutation.isPending || tenantOperators.length === 0}
                   />
                 )}
               </div>
@@ -715,7 +603,7 @@ function AssignProductModal({
                 <p className="mt-0.5 text-[11px]">
                   This operator is missing:{" "}
                   <span className={mono}>{availability.missingCapabilities.join(", ")}</span>.
-                  Configure those capabilities in the Operators or Tenants screen before enabling live traffic.
+                  Submitting will automatically enable these capabilities and assign the product.
                 </p>
               </div>
             )}
@@ -724,7 +612,7 @@ function AssignProductModal({
               <label htmlFor="assign-env" className="mb-1.5 block font-medium text-slate-700 dark:text-slate-300">
                 Environment
               </label>
-              <Dropdown
+              <PlanDropdown
                 id="assign-env"
                 value={environment}
                 onChange={setEnvironment}
@@ -732,7 +620,7 @@ function AssignProductModal({
                   { value: "SIMULATOR", label: "SIMULATOR" },
                   { value: "PRODUCTION", label: "PRODUCTION" },
                 ]}
-                disabled={assignMutation.isPending}
+                disabled={assignMutation.isPending || configureCapabilityMutation.isPending}
               />
             </div>
 
@@ -1100,7 +988,7 @@ export default function ProductCataloguePage() {
             </div>
 
             {tenants.length > 0 && (
-              <Dropdown
+              <PlanDropdown
                 value={effectiveTenantId}
                 onChange={(val) => {
                   setSelectedTenantId(val);
@@ -1113,7 +1001,7 @@ export default function ProductCataloguePage() {
               />
             )}
 
-            <Dropdown
+            <PlanDropdown
               value={effectiveTenantOperatorId}
               onChange={(val) => {
                 setSelectedTenantOperatorId(val);

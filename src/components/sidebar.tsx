@@ -32,8 +32,15 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Commerce",
     items: [
-      { label: "Subscriptions",  href: "/subscriptions",  icon: "subscriptions" },
-      { label: "Transactions",   href: "/transactions",   icon: "sort",         soon: true },
+      { label: "Subscriptions",      href: "/subscriptions",      icon: "subscriptions" },
+      { label: "Subscription Plans", href: "/subscription-plans", icon: "catalogue"     },
+      { label: "Transactions",       href: "/transactions",       icon: "sort",         soon: true },
+    ],
+  },
+  {
+    title: "Demo Access",
+    items: [
+      { label: "Demo Invitations",   href: "/demo-invitations",   icon: "wave"          },
     ],
   },
   {

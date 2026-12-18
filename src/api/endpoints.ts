@@ -18,6 +18,22 @@ export const ENDPOINTS = {
       `/tenants/${tenantId}/operators/${tenantOperatorId}/products`,
     operatorAvailableProducts: (tenantId: string, operatorId: string) =>
       `/tenants/${tenantId}/operators/${operatorId}/products/available`,
+    subscriptionPlans: (tenantId: string, tenantOperatorId: string, productId: string) =>
+      `/tenants/${tenantId}/operators/${tenantOperatorId}/products/${productId}/subscription-plans`,
+    subscriptionPlanById: (
+      tenantId: string,
+      tenantOperatorId: string,
+      productId: string,
+      planId: string
+    ) =>
+      `/tenants/${tenantId}/operators/${tenantOperatorId}/products/${productId}/subscription-plans/${planId}`,
+    subscriptionPlanEnable: (
+      tenantId: string,
+      tenantOperatorId: string,
+      productId: string,
+      planId: string
+    ) =>
+      `/tenants/${tenantId}/operators/${tenantOperatorId}/products/${productId}/subscription-plans/${planId}/enable`,
     subscribers: (tenantId: string) => `/tenants/${tenantId}/subscribers`,
     subscriberById: (tenantId: string, subscriberId: string) =>
       `/tenants/${tenantId}/subscribers/${subscriberId}`,
@@ -90,5 +106,10 @@ export const ENDPOINTS = {
     jobById: (id: string) => `/admin/audio-composition/jobs/${id}`,
     jobOutput: (id: string) => `/admin/audio-composition/jobs/${id}/output`,
     recoverArtifact: "/admin/audio-composition/source-artifacts/recover",
+  },
+  demoInvitations: {
+    base: "/admin/demo-invitations",
+    byTenant: (tenantId: string) => `/admin/demo-invitations?tenantId=${encodeURIComponent(tenantId)}`,
+    revoke: (invitationId: string) => `/admin/demo-invitations/${invitationId}/revoke`,
   },
 } as const;
