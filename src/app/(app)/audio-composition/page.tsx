@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -60,7 +60,7 @@ import type { CompositionJob as ApiCompositionJob } from "@/types/audio-composit
 
 /* ────────────────────────────── Routes: point these at your real paths ────────────────────────────── */
 
-export const ROUTES = {
+const ROUTES = {
   overview: "/audio-composition",
   jobs: "/audio-composition/jobs",
   create: "/audio-composition/create",
@@ -694,9 +694,11 @@ function ProductionTimeline({ data }: { data: Day[] }) {
 
 /* ────────────────────────────── 1. Overview ────────────────────────────── */
 
+const emptySubscribe = () => () => {};
 const utcStamp = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
-export function CompositionOverviewPage() {
+function CompositionOverviewPage() {
+  const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const { toast } = useToast();
   const router = useRouter();
   const [range, setRange] = useState<7 | 14 | 30>(7);
@@ -711,7 +713,7 @@ export function CompositionOverviewPage() {
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(toUiJob);
   }, [jobsQuery.data]);
 
-  const data = useMemo(() => dailySeries(range, jobs), [range, jobs]);
+  const data = useMemo(() => (isMounted ? dailySeries(range, jobs) : []), [isMounted, range, jobs]);
 
   const stats = useMemo(() => {
     if (!summary) return { total: 0, processing: 0, completed: 0, failed: 0, avg: 0 };
@@ -911,7 +913,7 @@ function PlayDot({ disabled }: { disabled?: boolean }) {
 
 /* ────────────────────────────── 2. Composition jobs ────────────────────────────── */
 
-export function CompositionJobsPage() {
+function CompositionJobsPage() {
   const { toast } = useToast();
   const router = useRouter();
   const [q, setQ] = useState("");
