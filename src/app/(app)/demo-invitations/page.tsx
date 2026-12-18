@@ -690,11 +690,113 @@ function InvitationDetailsModal({
   );
 }
 
+/* ────────────────────────────── Revoke Confirmation Modal ────────────────────────────── */
+
+function RevokeInvitationModal({
+  invitation,
+  onClose,
+}: {
+  invitation: DemoInvitation;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const revokeMutation = useRevokeDemoInvitation();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const handleConfirmRevoke = async () => {
+    try {
+      await revokeMutation.mutateAsync({
+        invitationId: invitation.invitationId,
+        tenantId: invitation.tenantId,
+      });
+      toast({
+        variant: "warning",
+        title: "Invitation Revoked",
+        description: `Demo access for ${invitation.participantName} has been revoked.`,
+      });
+      onClose();
+    } catch (err: unknown) {
+      toast({
+        variant: "error",
+        title: "Revoke Failed",
+        description: err instanceof Error ? err.message : "Could not revoke invitation.",
+      });
+    }
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-900/60 backdrop-blur-sm">
+      <div
+        className="flex min-h-full items-center justify-center p-4"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="revoke-invite-title"
+          className="relative w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl dark:border-white/[0.08] dark:bg-[#060A17]"
+        >
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+              <Ban className="h-5 w-5" />
+            </span>
+            <div className="flex-1">
+              <h3 id="revoke-invite-title" className="text-base font-light text-slate-900 dark:text-white">
+                Revoke Demo Invitation
+              </h3>
+              <p className="mt-1 text-xs font-light leading-relaxed text-slate-500 dark:text-slate-400">
+                Are you sure you want to revoke demo access for{" "}
+                <strong className="font-medium text-slate-800 dark:text-slate-200">
+                  {invitation.participantName}
+                </strong>{" "}
+                (<span className={mono}>{invitation.whatsappNumber}</span>)? Their access link will immediately stop working.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-white/[0.06]">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={revokeMutation.isPending}
+              className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/[0.08] dark:text-slate-300 dark:hover:bg-white/[0.06]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmRevoke}
+              disabled={revokeMutation.isPending}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-medium text-white shadow-sm hover:bg-rose-500 disabled:opacity-50"
+            >
+              {revokeMutation.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Ban className="h-3.5 w-3.5" />
+              )}
+              {revokeMutation.isPending ? "Revoking…" : "Confirm Revoke"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* ────────────────────────────── Main Page ────────────────────────────── */
 
 export default function DemoInvitationsPage() {
   const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
-  const { toast } = useToast();
 
   const [viewMode, setViewMode] = useState<"invitations" | "overview">("invitations");
 
@@ -718,11 +820,10 @@ export default function DemoInvitationsPage() {
     refetch,
   } = useDemoInvitations(effectiveTenantId);
 
-  const revokeMutation = useRevokeDemoInvitation();
-
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedInvitation, setSelectedInvitation] = useState<DemoInvitation | null>(null);
+  const [revokingInvitation, setRevokingInvitation] = useState<DemoInvitation | null>(null);
 
   const productNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -760,26 +861,6 @@ export default function DemoInvitationsPage() {
     setProductFilter("ALL");
     setStatusFilter("ALL");
     setQuery("");
-  };
-
-  const handleQuickRevoke = async (inv: DemoInvitation) => {
-    try {
-      await revokeMutation.mutateAsync({
-        invitationId: inv.invitationId,
-        tenantId: inv.tenantId,
-      });
-      toast({
-        variant: "warning",
-        title: "Invitation Revoked",
-        description: `${inv.participantName}'s invitation has been revoked.`,
-      });
-    } catch (err: unknown) {
-      toast({
-        variant: "error",
-        title: "Revoke Failed",
-        description: err instanceof Error ? err.message : "Could not revoke invitation.",
-      });
-    }
   };
 
   const th =
@@ -1224,9 +1305,8 @@ export default function DemoInvitationsPage() {
                               {isIssued && (
                                 <button
                                   type="button"
-                                  onClick={() => handleQuickRevoke(inv)}
-                                  disabled={revokeMutation.isPending}
-                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-500/10 dark:text-rose-300"
+                                  onClick={() => setRevokingInvitation(inv)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-500/10 dark:text-rose-300"
                                   title="Revoke invitation"
                                 >
                                   <Ban className="h-3 w-3" />
@@ -1259,6 +1339,14 @@ export default function DemoInvitationsPage() {
         <InvitationDetailsModal
           invitation={selectedInvitation}
           onClose={() => setSelectedInvitation(null)}
+        />
+      )}
+
+      {/* Revoke Confirmation Modal */}
+      {revokingInvitation && isMounted && (
+        <RevokeInvitationModal
+          invitation={revokingInvitation}
+          onClose={() => setRevokingInvitation(null)}
         />
       )}
     </div>
